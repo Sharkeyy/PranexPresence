@@ -22,6 +22,13 @@ fn exploring() -> GameState {
     state
 }
 
+fn default_assets() -> Value {
+    json!({
+        "large_image": "presence_large",
+        "large_text": "PranexWorld DW3 Online"
+    })
+}
+
 #[test]
 fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> {
     use crate::watcher::Watcher;
@@ -55,13 +62,17 @@ fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> 
     poll(10)?;
     let sent = peer.outgoing.borrow();
     assert_eq!(sent.len(), 4);
+    for (_, packet) in &sent[1..] {
+        assert_eq!(packet["args"]["activity"]["assets"], default_assets());
+    }
     let fight = &sent[2].1["args"]["activity"];
     assert_eq!(fight["details"], "Fighting Tapirmon");
     assert_eq!(fight["state"], "East Sector — Forest Inn");
     assert_eq!(
         sent[3].1["args"]["activity"],
         json!({
-            "type":0, "details":"PranexWorld DW3 Online", "timestamps":{"start":0}
+            "type":0, "details":"PranexWorld DW3 Online", "timestamps":{"start":0},
+            "assets": default_assets()
         })
     );
     Ok(())
@@ -95,6 +106,7 @@ fn exploration_battle_and_results_share_one_process_start() {
         json!({
             "type": 0, "details": "Central Sector — Central Park",
             "state": "Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2",
+            "assets": default_assets(),
             "timestamps": { "start": 1700000000 }
         })
     );
@@ -107,6 +119,7 @@ fn exploration_battle_and_results_share_one_process_start() {
     assert_eq!(fight["details"], "Fighting Tapirmon");
     assert_eq!(fight["state"], normal["details"]);
     assert_eq!(fight["timestamps"], normal["timestamps"]);
+    assert_eq!(fight["assets"], normal["assets"]);
     for result in [Outcome::Victory, Outcome::Defeat] {
         state.battle = Battle::Finished(result);
         assert_eq!(activity(&config, session, &state), normal);
@@ -120,6 +133,7 @@ fn disabled_fields_are_absent_in_all_modes() {
         show_team: false,
         show_battle: false,
         show_elapsed: false,
+        large_image: Some(String::new()),
         ..DiscordConfig::default()
     };
     let mut state = exploring();
@@ -133,6 +147,19 @@ fn disabled_fields_are_absent_in_all_modes() {
     assert_eq!(
         activity(&config, SESSION, &state),
         json!({"type":0,"details":"Fighting Tapirmon"})
+    );
+}
+
+#[test]
+fn custom_application_id_omits_default_assets() {
+    let config = DiscordConfig {
+        application_id: "123456789012345678".into(),
+        ..DiscordConfig::default()
+    };
+    assert!(
+        activity(&config, SESSION, &exploring())
+            .get("assets")
+            .is_none()
     );
 }
 

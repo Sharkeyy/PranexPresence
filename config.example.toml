@@ -17,8 +17,9 @@ show_team = true
 show_battle = true
 show_elapsed = true
 
-# Optional Discord asset keys. Upload your own images before enabling.
-# large_image = "presence_large"
+# Our default application uses "presence_large" with the tooltip "PranexWorld DW3 Online".
+# Use your own Discord asset keys to override or add images. An empty string disables large_image.
+# large_image = "my_logo"
 # small_image = "presence_small"
 
 # Optional public HTTPS links. Never include private information in URLs.

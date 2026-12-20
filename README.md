@@ -1,4 +1,4 @@
-# PranexPresence
+# <img src="assets/pranex-presence.png" width="48" height="48" alt=""> PranexPresence
 
 PranexPresence zeigt deinen Spielstatus in **PranexWorld DW3 Online** als
 Discord Rich Presence oder lokal in einer Windows-Konsole an. Das
@@ -6,6 +6,10 @@ inoffizielle Community-Projekt ist unabhängig vom Spielteam.
 
 **Phase 3** · Windows 10/11 x64 · Discord ist standardmäßig ausgeschaltet.
 Die gemeinsame Application ID ist bereits enthalten.
+
+Das [transparente Logo](assets/pranex-presence.png), das
+[Windows-Symbol](assets/pranex-presence.ico) und die
+[Discord-Grafik](assets/discord.png) liegen im Ordner `assets`.
 
 ## Schnellstart
 
@@ -134,10 +138,12 @@ enabled = true
 | `show_team` | `true` | Den letzten bekannten Teamstand mit Leveln anzeigen. |
 | `show_battle` | `true` | Kampfstatus und erkannten Gegner anzeigen. |
 | `show_elapsed` | `true` | Startzeit des Spielclients an Discord übermitteln. |
-| `large_image`, `small_image` | aus | Optionale Schlüssel für bereits hochgeladene Bilder der Discord-Anwendung. |
+| `large_image` | `"presence_large"` | Das Logo erscheint bei der gemeinsamen Application ID automatisch (Tooltip `PranexWorld DW3 Online`). Ein eigener Asset-Schlüssel ersetzt es. Mit `large_image = ""` deaktivierst du das Bild. |
+| `small_image` | aus | Optionaler Discord-Asset-Schlüssel für ein kleines Zusatzsymbol. |
 | `website_url`, `discord_url` | aus | Optionale öffentliche HTTPS-Links für die Buttons „Website“ und „Discord“. |
 
 Die vier Anzeigeoptionen betreffen ausschließlich die Discord-Ausgabe.
+Das Standardlogo gilt nur für die gemeinsame Application ID.
 Verwende nur öffentliche Links ohne Zugangsdaten oder persönliche Parameter.
 Für die Integration brauchst du weder ein Bot-Token noch ein Client Secret.
 

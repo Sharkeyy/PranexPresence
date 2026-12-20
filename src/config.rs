@@ -2,6 +2,9 @@ use std::{env, fs, io, path::PathBuf};
 
 use serde::Deserialize;
 
+const DEFAULT_APPLICATION_ID: &str = "1584139893821673604";
+const DEFAULT_LARGE_IMAGE: &str = "presence_large";
+
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -29,7 +32,7 @@ impl Default for DiscordConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            application_id: "1584139893821673604".into(),
+            application_id: DEFAULT_APPLICATION_ID.into(),
             show_location: true,
             show_team: true,
             show_battle: true,
@@ -43,6 +46,24 @@ impl Default for DiscordConfig {
 }
 
 impl DiscordConfig {
+    // Asset keys belong to a single Discord application.
+    pub fn large_image_key(&self) -> Option<&str> {
+        match self.large_image.as_deref() {
+            Some("") => None,
+            Some(key) => Some(key),
+            None if self.application_id == DEFAULT_APPLICATION_ID => Some(DEFAULT_LARGE_IMAGE),
+            None => None,
+        }
+    }
+
+    pub fn uses_default_large_image(&self) -> bool {
+        self.large_image.is_none() && self.application_id == DEFAULT_APPLICATION_ID
+    }
+
+    pub fn small_image_key(&self) -> Option<&str> {
+        self.small_image.as_deref().filter(|key| !key.is_empty())
+    }
+
     fn validate(&self) -> io::Result<()> {
         let id = &self.application_id;
         if !(17..=20).contains(&id.len())
@@ -55,7 +76,10 @@ impl DiscordConfig {
                 "discord.application_id muss eine gültige Discord-ID in Anführungszeichen sein.",
             ));
         }
-        for key in [&self.large_image, &self.small_image].into_iter().flatten() {
+        for key in [self.large_image_key(), self.small_image_key()]
+            .into_iter()
+            .flatten()
+        {
             if !(1..=64).contains(&key.len())
                 || !key
                     .bytes()
@@ -167,6 +191,40 @@ mod tests {
     }
 
     #[test]
+    fn image_defaults_are_scoped_to_our_application() -> io::Result<()> {
+        for text in [
+            "",
+            "[discord]\nenabled = true",
+            include_str!("../config.example.toml"),
+        ] {
+            let discord = Config::parse(text)?.discord;
+            assert_eq!(discord.large_image_key(), Some("presence_large"));
+            assert!(discord.uses_default_large_image());
+            assert_eq!(discord.small_image_key(), None);
+        }
+        let custom = Config::parse("[discord]\napplication_id = '123456789012345678'")?;
+        assert_eq!(custom.discord.large_image_key(), None);
+        assert!(!custom.discord.uses_default_large_image());
+        assert_eq!(custom.discord.small_image_key(), None);
+        let disabled = Config::parse("[discord]\nlarge_image = ''")?;
+        assert_eq!(disabled.discord.large_image_key(), None);
+        assert!(!disabled.discord.uses_default_large_image());
+        assert_eq!(disabled.discord.small_image_key(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn small_image_is_optional_and_rejects_urls() -> io::Result<()> {
+        let disabled = Config::parse("[discord]\nsmall_image = ''")?;
+        assert_eq!(disabled.discord.large_image_key(), Some("presence_large"));
+        assert_eq!(disabled.discord.small_image_key(), None);
+        let custom = Config::parse("[discord]\nsmall_image = 'custom_icon'")?;
+        assert_eq!(custom.discord.small_image_key(), Some("custom_icon"));
+        assert!(Config::parse("[discord]\nsmall_image = 'https://example.org/icon.png'").is_err());
+        Ok(())
+    }
+
+    #[test]
     fn discord_is_opt_in_and_supports_custom_settings() -> io::Result<()> {
         let defaults = Config::parse("")?;
         assert!(!defaults.discord.enabled);
@@ -184,6 +242,7 @@ mod tests {
         .discord;
         assert!(settings.enabled);
         assert_eq!(settings.application_id, "123456789012345678");
+        assert_eq!(settings.large_image_key(), Some("map_1"));
         assert!(!settings.show_team);
         assert!(settings.show_battle);
         for setting in [

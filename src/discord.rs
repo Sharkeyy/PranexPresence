@@ -69,10 +69,13 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
         // RPC SET_ACTIVITY uses Unix seconds, independent of the time of connection.
         payload["timestamps"] = json!({"start": start.as_secs()});
     }
-    if let Some(key) = &config.large_image {
+    if let Some(key) = config.large_image_key() {
         payload["assets"]["large_image"] = json!(key);
+        if config.uses_default_large_image() {
+            payload["assets"]["large_text"] = json!("PranexWorld DW3 Online");
+        }
     }
-    if let Some(key) = &config.small_image {
+    if let Some(key) = config.small_image_key() {
         payload["assets"]["small_image"] = json!(key);
     }
     let mut buttons = Vec::new();
