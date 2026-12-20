@@ -7,6 +7,90 @@ use serde::Deserialize;
 pub struct Config {
     pub debug: bool,
     log_path: Option<PathBuf>,
+    pub discord: DiscordConfig,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct DiscordConfig {
+    pub enabled: bool,
+    pub application_id: String,
+    pub show_location: bool,
+    pub show_team: bool,
+    pub show_battle: bool,
+    pub show_elapsed: bool,
+    pub large_image: Option<String>,
+    pub small_image: Option<String>,
+    pub website_url: Option<String>,
+    pub discord_url: Option<String>,
+}
+
+impl Default for DiscordConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            application_id: "1584139893821673604".into(),
+            show_location: true,
+            show_team: true,
+            show_battle: true,
+            show_elapsed: true,
+            large_image: None,
+            small_image: None,
+            website_url: None,
+            discord_url: None,
+        }
+    }
+}
+
+impl DiscordConfig {
+    fn validate(&self) -> io::Result<()> {
+        let id = &self.application_id;
+        if !(17..=20).contains(&id.len())
+            || id.starts_with('0')
+            || !id.bytes().all(|b| b.is_ascii_digit())
+            || id.parse::<u64>().is_err()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "discord.application_id muss eine gültige Discord-ID in Anführungszeichen sein.",
+            ));
+        }
+        for key in [&self.large_image, &self.small_image].into_iter().flatten() {
+            if !(1..=64).contains(&key.len())
+                || !key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Für Discord-Bilder bitte Asset-Schlüssel mit 1–64 Buchstaben, Ziffern, _ oder - angeben.",
+                ));
+            }
+        }
+        for url in [&self.website_url, &self.discord_url].into_iter().flatten() {
+            let host = url
+                .strip_prefix("https://")
+                .and_then(|s| s.split('/').next())
+                .unwrap_or_default();
+            if url.len() > 512
+                || !host.contains('.')
+                || host.starts_with('.')
+                || host.ends_with('.')
+                || !host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+                || url
+                    .chars()
+                    .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Discord-Buttons benötigen eine öffentliche HTTPS-Adresse mit bis zu 512 Zeichen.",
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Config {
@@ -22,13 +106,22 @@ impl Config {
     }
 
     fn parse(text: &str) -> io::Result<Self> {
-        let config: Self = toml::from_str(text.trim_start_matches('\u{feff}')).map_err(|error| {
-            let line = error.span().map_or(1, |span| {
-                text.as_bytes()[..span.start].iter().filter(|&&b| b == b'\n').count() + 1
-            });
-            io::Error::new(io::ErrorKind::InvalidData,
-                format!("config.toml, Zeile {line}: Bitte debug und log_path mit config.example.toml vergleichen."))
-        })?;
+        let config: Self =
+            toml::from_str(text.trim_start_matches('\u{feff}')).map_err(|error| {
+                let line = error.span().map_or(1, |span| {
+                    text.as_bytes()[..span.start]
+                        .iter()
+                        .filter(|&&b| b == b'\n')
+                        .count()
+                        + 1
+                });
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "config.toml, Zeile {line}: Bitte mit config.example.toml vergleichen."
+                    ),
+                )
+            })?;
         if config
             .log_path
             .as_ref()
@@ -39,6 +132,7 @@ impl Config {
                 "log_path darf nicht leer sein.",
             ));
         }
+        config.discord.validate()?;
         Ok(config)
     }
 
@@ -68,6 +162,40 @@ mod tests {
         let config = Config::parse(include_str!("../config.example.toml"))?;
         assert!(!config.debug);
         assert!(config.log_path.is_none());
+        assert_eq!(config.discord, DiscordConfig::default());
+        Ok(())
+    }
+
+    #[test]
+    fn discord_is_opt_in_and_supports_custom_settings() -> io::Result<()> {
+        let defaults = Config::parse("")?;
+        assert!(!defaults.discord.enabled);
+        assert_eq!(defaults.discord.application_id, "1584139893821673604");
+        let settings = Config::parse(
+            r#"
+            [discord]
+            enabled = true
+            application_id = "123456789012345678"
+            show_team = false
+            large_image = "map_1"
+            website_url = "https://example.org/"
+        "#,
+        )?
+        .discord;
+        assert!(settings.enabled);
+        assert_eq!(settings.application_id, "123456789012345678");
+        assert!(!settings.show_team);
+        assert!(settings.show_battle);
+        for setting in [
+            "application_id = 'invalid'",
+            "application_id = '99999999999999999999'",
+            "large_image = 'https://example.org/'",
+            "discord_url = 'file:///local'",
+            "website_url = 'https://name:password@example.org/'",
+            "show_teams = true",
+        ] {
+            assert!(Config::parse(&format!("[discord]\n{setting}")).is_err());
+        }
         Ok(())
     }
 

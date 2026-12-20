@@ -1,0 +1,208 @@
+mod rpc;
+#[cfg(test)]
+mod tests;
+
+use std::fs::File;
+use std::io;
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+use serde_json::{Value, json};
+
+use crate::config::DiscordConfig;
+use crate::game::Session;
+use crate::state::{Battle, GameState};
+
+const UPDATE_INTERVAL: Duration = Duration::from_secs(5);
+const RETRY_INTERVAL: Duration = Duration::from_secs(10);
+
+pub fn check(config: &DiscordConfig) -> io::Result<()> {
+    rpc::Client::connect(&config.application_id)?;
+    println!(
+        "Discord hat die Application ID {} akzeptiert. Kein Status gesetzt.",
+        config.application_id
+    );
+    Ok(())
+}
+
+// Keep the Discord payload independent of debug output and raw log lines.
+fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Value {
+    let location = state
+        .location
+        .as_ref()
+        .filter(|_| config.show_location)
+        .map(|location| match &location.area {
+            Some(area) => format!("{area} — {}", location.map),
+            None => location.map.clone(),
+        });
+    let (details, second) = match &state.battle {
+        Battle::Active { enemy } if config.show_battle => {
+            let fight = enemy
+                .as_ref()
+                .map_or_else(|| "In battle".into(), |name| format!("Fighting {name}"));
+            (fight, location)
+        }
+        _ => {
+            // A finished fight immediately returns to the exploration view.
+            let team = (config.show_team && !state.team.is_empty()).then(|| {
+                state
+                    .team
+                    .iter()
+                    .map(|member| format!("{} Lv. {}", member.name, member.level))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            });
+            (
+                location
+                    .filter(|s| s.chars().count() >= 2)
+                    .unwrap_or_else(|| "PranexWorld DW3 Online".into()),
+                team,
+            )
+        }
+    };
+    let mut payload = json!({"type": 0, "details": field(&details)});
+    if let Some(text) = second.as_deref().filter(|s| s.chars().count() >= 2) {
+        payload["state"] = json!(field(text));
+    }
+    if config.show_elapsed
+        && let Ok(start) = session.started.duration_since(UNIX_EPOCH)
+    {
+        // RPC SET_ACTIVITY uses Unix seconds, independent of the time of connection.
+        payload["timestamps"] = json!({"start": start.as_secs()});
+    }
+    if let Some(key) = &config.large_image {
+        payload["assets"]["large_image"] = json!(key);
+    }
+    if let Some(key) = &config.small_image {
+        payload["assets"]["small_image"] = json!(key);
+    }
+    let mut buttons = Vec::new();
+    if let Some(url) = &config.website_url {
+        buttons.push(json!({"label": "Website", "url": url}));
+    }
+    if let Some(url) = &config.discord_url {
+        buttons.push(json!({"label": "Discord", "url": url}));
+    }
+    if !buttons.is_empty() {
+        payload["buttons"] = Value::Array(buttons);
+    }
+    payload
+}
+
+fn field(text: &str) -> &str {
+    // Stay within 128 bytes without cutting through a multi-byte character.
+    let mut end = text.len().min(128);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].trim_end()
+}
+
+pub struct Discord<P = File> {
+    config: DiscordConfig,
+    session: Option<Session>,
+    client: Option<rpc::Client<P>>,
+    last_sent: Option<Value>,
+    next_update: Option<Instant>,
+    retry_at: Option<Instant>,
+}
+
+impl Discord {
+    pub fn new(config: DiscordConfig) -> Self {
+        Self::with_config(config)
+    }
+
+    pub fn update(&mut self, game: Option<(Session, &GameState)>) {
+        self.tick(game, Instant::now(), rpc::Client::connect);
+    }
+}
+
+impl<P: rpc::Pipe> Discord<P> {
+    fn with_config(config: DiscordConfig) -> Self {
+        Self {
+            config,
+            session: None,
+            client: None,
+            last_sent: None,
+            next_update: None,
+            retry_at: None,
+        }
+    }
+
+    fn tick(
+        &mut self,
+        game: Option<(Session, &GameState)>,
+        now: Instant,
+        connect: impl FnOnce(&str) -> io::Result<rpc::Client<P>>,
+    ) {
+        let session = game.map(|(session, _)| session);
+        if self.session != session {
+            self.clear();
+            self.session = session;
+        }
+        let Some((session, state)) = game else { return };
+        if self.retry_at.is_some_and(|at| now < at) {
+            return;
+        }
+
+        let result = self.publish(session, state, now, connect);
+        if let Err(error) = result {
+            if self.retry_at.is_none() {
+                eprintln!(
+                    "Discord: {error} Automatischer Neuversuch alle {} s.",
+                    RETRY_INTERVAL.as_secs()
+                );
+            }
+            self.client = None;
+            self.last_sent = None;
+            self.retry_at = Some(now + RETRY_INTERVAL);
+        } else {
+            self.retry_at = None;
+        }
+    }
+
+    fn publish(
+        &mut self,
+        session: Session,
+        state: &GameState,
+        now: Instant,
+        connect: impl FnOnce(&str) -> io::Result<rpc::Client<P>>,
+    ) -> io::Result<()> {
+        let client = match &mut self.client {
+            Some(client) => {
+                client.poll()?;
+                client
+            }
+            None => self.client.insert(connect(&self.config.application_id)?),
+        };
+        if self.next_update.is_some_and(|at| now < at) {
+            return Ok(());
+        }
+        let payload = activity(&self.config, session, state);
+        if self.last_sent.as_ref() == Some(&payload) {
+            return Ok(());
+        }
+        client.set_activity(Some(&payload))?;
+        if self.last_sent.is_none() {
+            println!("Discord verbunden. Rich Presence bestätigt.");
+        }
+        self.last_sent = Some(payload);
+        self.next_update = Some(now + UPDATE_INTERVAL);
+        Ok(())
+    }
+
+    pub fn clear(&mut self) {
+        // Clearing must bypass the normal update delay, including on rapid restarts.
+        if let Some(mut client) = self.client.take() {
+            match client.set_activity(None) {
+                Ok(()) => println!("Discord-Status entfernt."),
+                Err(error) => {
+                    eprintln!("Discord-Verbindung geschlossen. Entfernen unbestätigt ({error}).")
+                }
+            }
+        }
+        self.session = None;
+        self.last_sent = None;
+        self.next_update = None;
+        self.retry_at = None;
+    }
+}

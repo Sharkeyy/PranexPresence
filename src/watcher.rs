@@ -139,6 +139,11 @@ pub enum Status {
 }
 
 impl Watcher {
+    /// State after the last poll, including all changes in that batch.
+    pub fn state(&self) -> &GameState {
+        &self.stream.state
+    }
+
     pub fn poll(
         &mut self,
         path: &Path,

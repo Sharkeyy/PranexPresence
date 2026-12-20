@@ -1,4 +1,5 @@
 mod config;
+mod discord;
 mod game;
 mod parser;
 mod state;
@@ -8,21 +9,49 @@ use std::env;
 use std::io;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use config::Config;
+use discord::Discord;
 use game::Session;
 use state::{Battle, GameState, Outcome};
 use watcher::{Status, Watcher};
 
-const HELP: &str = "PranexPresence – inoffizieller lokaler Spielstatus
-  pranex-presence                  Spielstart und Spielende beobachten
-  pranex-presence --debug          Erkannte Zustände live anzeigen
-  pranex-presence --replay DATEI   Eine Beispieldatei einmal auswerten
-  pranex-presence --help           Diese Hilfe anzeigen
+const HELP: &str = "PranexPresence – inoffizielle Discord Rich Presence
+  pranex-presence                    Einstellungen aus config.toml nutzen
+  pranex-presence --discord          Rich Presence für diese Sitzung aktivieren
+  pranex-presence --discord --debug  Zusätzlich die lokale Debug-Ausgabe zeigen
+  pranex-presence --check-discord    Verbindung testen, ohne Status zu setzen
+  pranex-presence --debug            Spielzustände nur lokal anzeigen
+  pranex-presence --replay DATEI     Beispieldatei einmal lokal auswerten
+  pranex-presence --help             Diese Hilfe anzeigen
 
-Live-Modus mit Strg+C beenden. Keine Verbindung zu Discord.";
+Standardmäßig bleibt Discord aus. Live-Modus mit Strg+C beenden.";
+
+static STOP: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+fn install_stop_handler() -> io::Result<()> {
+    use windows_sys::Win32::System::Console::{
+        CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler,
+    };
+
+    unsafe extern "system" fn on_control(event: u32) -> i32 {
+        if matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT) {
+            STOP.store(true, Ordering::Relaxed);
+            return 1;
+        }
+        0
+    }
+
+    // SAFETY: The handler lives for the process lifetime and only sets an atomic flag.
+    if unsafe { SetConsoleCtrlHandler(Some(on_control), 1) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
 
 fn main() -> ExitCode {
     match run() {
@@ -46,8 +75,23 @@ fn run() -> io::Result<()> {
             })?;
             println!("Wiedergabe beendet. Zustandsänderungen: {count}");
         }
-        [] => monitor(false)?,
-        [arg] if arg == "--debug" => monitor(true)?,
+        [arg] if arg == "--check-discord" => discord::check(&Config::load()?.discord)?,
+        [] => monitor(Config::load()?)?,
+        [arg] if arg == "--debug" || arg == "--discord" => {
+            let mut config = Config::load()?;
+            config.debug |= arg == "--debug";
+            config.discord.enabled = arg == "--discord";
+            monitor(config)?;
+        }
+        [one, two]
+            if (one == "--discord" && two == "--debug")
+                || (one == "--debug" && two == "--discord") =>
+        {
+            let mut config = Config::load()?;
+            config.debug = true;
+            config.discord.enabled = true;
+            monitor(config)?;
+        }
         _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, HELP)),
     }
     Ok(())
@@ -125,14 +169,21 @@ impl Monitor {
     }
 }
 
-fn monitor(force_debug: bool) -> io::Result<()> {
-    let config = Config::load()?;
+fn monitor(config: Config) -> io::Result<()> {
+    #[cfg(windows)]
+    install_stop_handler()?;
     let path = config.log_path()?;
-    let debug = force_debug || config.debug;
+    let debug = config.debug;
+    let mut discord = config.discord.enabled.then(|| Discord::new(config.discord));
     let mut monitor = Monitor::default();
-    println!("PranexPresence | Lokal, ohne Discord | Strg+C zum Beenden");
+    let mode = if discord.is_some() {
+        "Discord Rich Presence"
+    } else {
+        "Lokal, ohne Discord"
+    };
+    println!("PranexPresence | {mode} | Strg+C zum Beenden");
     if !debug {
-        println!("Für die Anzeige von Spieldaten mit --debug starten.");
+        println!("Für die lokale Anzeige der Spieldaten --debug ergänzen.");
     }
     println!("Warte auf {} …", game::CLIENT);
     let report = |state: &GameState, elapsed: Duration| {
@@ -148,10 +199,28 @@ fn monitor(force_debug: bool) -> io::Result<()> {
         }
     };
     let mut last_error = None;
-    loop {
-        let result = game::detect().and_then(|current| monitor.update(current, &path, report));
+    while !STOP.load(Ordering::Relaxed) {
+        let current = game::detect();
+        let session = current.as_ref().ok().copied().flatten();
+        let result = current.and_then(|current| monitor.update(current, &path, report));
+        if let Some(discord) = &mut discord {
+            // Only publish the final snapshot of this poll. Do not retain stale
+            // location or battle information if the log cannot be read.
+            let unknown = GameState::default();
+            let state = if result.is_ok() {
+                monitor.watcher.state()
+            } else {
+                &unknown
+            };
+            discord.update(session.map(|s| (s, state)));
+        }
         match result {
-            Err(error) if error.kind() == io::ErrorKind::Unsupported => return Err(error),
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+                if let Some(discord) = &mut discord {
+                    discord.clear();
+                }
+                return Err(error);
+            }
             Err(error) => {
                 let message =
                     format!("Spielstatus nicht verfügbar ({error}). Neuer Versuch in 1 s.");
@@ -164,6 +233,10 @@ fn monitor(force_debug: bool) -> io::Result<()> {
         }
         thread::sleep(Duration::from_secs(1));
     }
+    if let Some(discord) = &mut discord {
+        discord.clear();
+    }
+    Ok(())
 }
 
 #[test]

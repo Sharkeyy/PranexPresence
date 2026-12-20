@@ -6,4 +6,21 @@ debug = false
 # Single quotes keep backslashes literal in TOML.
 # log_path = 'D:\Games\Logs\Player.log'
 
-# Discord integration is planned for phase 3. No credentials are needed.
+[discord]
+# Opt in here or launch with --discord. --debug alone always stays local.
+enabled = false
+application_id = "1584139893821673604"
+
+# Only applies to Discord. Disable individual fields as needed.
+show_location = true
+show_team = true
+show_battle = true
+show_elapsed = true
+
+# Optional Discord asset keys. Upload your own images before enabling.
+# large_image = "presence_large"
+# small_image = "presence_small"
+
+# Optional public HTTPS links. Never include private information in URLs.
+# website_url = "https://pranexworld.com/"
+# discord_url = "https://discord.gg/your-invite-code"
