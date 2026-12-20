@@ -1,0 +1,25 @@
+[package]
+name = "pranex-presence"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Unofficial local game status monitor for PranexWorld DW3 Online"
+publish = false
+
+[dependencies]
+encoding_rs = "0.8.44"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile = { version = "3.27.0", default-features = false }

@@ -1,0 +1,16 @@
+[cartel] Central Sector / Central Park
+[campo] partida: pack A, bits 12, equipo Veemon Nv 3 EXP 30 HP 120/120 PM 90/90, Guilmon Nv 2 EXP 16 HP 96/96 PM 58/58, Agumon Nv 2 EXP 19 HP 81/88 PM 54/55
+[minimapa] 0x001 32×32: 1 salida, lugar "Central Park"
+[pelea] salvajes a la zona (NZ): nivel 2, premios 3 EXP / 4 bits
+[pelea] Pelea desde el campo: dw3:0x001
+[pelea]   jugador 0: ExVeemon (M001DEMO) HP 120/120 PM 90/90
+[pelea]   enemigo 0: Tapirmon (M002DEMO) HP 32/32 PM 12/12
+[pelea] Arena: 0x01 (DEMO), modo gráfico PranexWorld
+[pelea]    21 {"resultado":"victoria","exp":[{"slot":0,"exp":3}],"tipo":"fin"}
+[pelea] RESULTADO victoria (tiempo de cola 0, 25 VSync)
+[cartel] Central Sector / Asuka Bridge
+[campo] partida: pack A, bits 16, equipo Veemon Nv 4 EXP 33 HP 130/130 PM 94/94, Guilmon Nv 2 EXP 16 HP 96/96 PM 58/58, Agumon Nv 2 EXP 19 HP 81/88 PM 54/55
+[pelea] Pelea desde el campo: dw3:0x002
+[pelea]   enemigo 0: Kuwagamon (M003DEMO) HP 68/68 PM 18/18
+[pelea]    39 {"resultado":"derrota","tipo":"fin","exp":[]}
+[pelea] RESULTADO derrota (tiempo de cola 1, 45 VSync)

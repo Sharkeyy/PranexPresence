@@ -1,0 +1,9 @@
+# Optional. Copy this file to config.toml in the working directory.
+# Show only recognized game state changes in the local console.
+debug = false
+
+# Omit this setting to find Player.log under the current Windows profile.
+# Single quotes keep backslashes literal in TOML.
+# log_path = 'D:\Games\Logs\Player.log'
+
+# Discord integration is planned for phase 3. No credentials are needed.

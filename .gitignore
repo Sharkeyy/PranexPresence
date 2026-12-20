@@ -1,5 +1,6 @@
 # Cargo build output
 /target/
+**/*.rs.bk
 
 # Local settings and credentials
 .env
@@ -16,4 +17,7 @@
 .vscode/
 Thumbs.db
 Desktop.ini
+*.stackdump
+
+# Local development notes
 plan.md
