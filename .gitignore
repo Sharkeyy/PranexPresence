@@ -1,0 +1,19 @@
+# Cargo build output
+/target/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+/config.toml
+
+# Local game logs
+*.log
+*.log.*
+
+# Editors and Windows
+.idea/
+.vscode/
+Thumbs.db
+Desktop.ini
+plan.md
