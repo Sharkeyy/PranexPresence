@@ -15,6 +15,14 @@ use crate::state::{Battle, GameState};
 const UPDATE_INTERVAL: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum ConnectionStatus {
+    #[default]
+    Idle,
+    Connected,
+    Reconnecting(String),
+}
+
 pub fn check(config: &DiscordConfig) -> io::Result<()> {
     rpc::Client::connect(&config.application_id)?;
     println!(
@@ -34,12 +42,13 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
             Some(area) => format!("{area} — {}", location.map),
             None => location.map.clone(),
         });
+    let activity_name = config.activity_name();
     let (details, second) = match &state.battle {
         Battle::Active { enemy } if config.show_battle => {
             let fight = enemy
                 .as_ref()
                 .map_or_else(|| "In battle".into(), |name| format!("Fighting {name}"));
-            (fight, location)
+            (Some(fight), location)
         }
         _ => {
             // A finished fight immediately returns to the exploration view.
@@ -51,15 +60,22 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
                     .collect::<Vec<_>>()
                     .join(" | ")
             });
-            (
-                location
-                    .filter(|s| s.chars().count() >= 2)
-                    .unwrap_or_else(|| "PranexWorld DW3 Online".into()),
-                team,
-            )
+            let first = location.filter(|s| s.chars().count() >= 2).or_else(|| {
+                // Only repeat the game name in details if the activity title is not overridden.
+                activity_name
+                    .is_none()
+                    .then(|| "PranexWorld DW3 Online".into())
+            });
+            (first, team)
         }
     };
-    let mut payload = json!({"type": 0, "details": field(&details)});
+    let mut payload = json!({"type": 0});
+    if let Some(name) = activity_name {
+        payload["name"] = json!(field(name));
+    }
+    if let Some(text) = details.as_deref().filter(|s| s.chars().count() >= 2) {
+        payload["details"] = json!(field(text));
+    }
     if let Some(text) = second.as_deref().filter(|s| s.chars().count() >= 2) {
         payload["state"] = json!(field(text));
     }
@@ -102,16 +118,22 @@ fn field(text: &str) -> &str {
 
 pub struct Discord<P = File> {
     config: DiscordConfig,
+    verbose: bool,
     session: Option<Session>,
     client: Option<rpc::Client<P>>,
     last_sent: Option<Value>,
     next_update: Option<Instant>,
     retry_at: Option<Instant>,
+    status: ConnectionStatus,
 }
 
 impl Discord {
     pub fn new(config: DiscordConfig) -> Self {
-        Self::with_config(config)
+        Self::with_config(config, true)
+    }
+
+    pub fn new_quiet(config: DiscordConfig) -> Self {
+        Self::with_config(config, false)
     }
 
     pub fn update(&mut self, game: Option<(Session, &GameState)>) {
@@ -120,14 +142,35 @@ impl Discord {
 }
 
 impl<P: rpc::Pipe> Discord<P> {
-    fn with_config(config: DiscordConfig) -> Self {
+    fn with_config(config: DiscordConfig, verbose: bool) -> Self {
         Self {
             config,
+            verbose,
             session: None,
             client: None,
             last_sent: None,
             next_update: None,
             retry_at: None,
+            status: ConnectionStatus::Idle,
+        }
+    }
+
+    pub fn status(&self) -> &ConnectionStatus {
+        &self.status
+    }
+
+    pub fn set_config(&mut self, config: DiscordConfig) {
+        if self.config == config {
+            return;
+        }
+        let app_changed = self.config.application_id != config.application_id;
+        self.config = config;
+        if app_changed {
+            self.clear();
+        } else {
+            // Apply manual user setting changes immediately on the next tick.
+            self.next_update = None;
+            self.retry_at = None;
         }
     }
 
@@ -149,7 +192,7 @@ impl<P: rpc::Pipe> Discord<P> {
 
         let result = self.publish(session, state, now, connect);
         if let Err(error) = result {
-            if self.retry_at.is_none() {
+            if self.verbose && self.retry_at.is_none() {
                 eprintln!(
                     "Discord: {error} Automatischer Neuversuch alle {} s.",
                     RETRY_INTERVAL.as_secs()
@@ -158,8 +201,10 @@ impl<P: rpc::Pipe> Discord<P> {
             self.client = None;
             self.last_sent = None;
             self.retry_at = Some(now + RETRY_INTERVAL);
+            self.status = ConnectionStatus::Reconnecting(error.to_string());
         } else {
             self.retry_at = None;
+            self.status = ConnectionStatus::Connected;
         }
     }
 
@@ -185,7 +230,7 @@ impl<P: rpc::Pipe> Discord<P> {
             return Ok(());
         }
         client.set_activity(Some(&payload))?;
-        if self.last_sent.is_none() {
+        if self.verbose && self.last_sent.is_none() {
             println!("Discord verbunden. Rich Presence bestätigt.");
         }
         self.last_sent = Some(payload);
@@ -197,15 +242,18 @@ impl<P: rpc::Pipe> Discord<P> {
         // Clearing must bypass the normal update delay, including on rapid restarts.
         if let Some(mut client) = self.client.take() {
             match client.set_activity(None) {
-                Ok(()) => println!("Discord-Status entfernt."),
-                Err(error) => {
+                Ok(()) if self.verbose => println!("Discord-Status entfernt."),
+                Ok(()) => {}
+                Err(error) if self.verbose => {
                     eprintln!("Discord-Verbindung geschlossen. Entfernen unbestätigt ({error}).")
                 }
+                Err(_) => {}
             }
         }
         self.session = None;
         self.last_sent = None;
         self.next_update = None;
         self.retry_at = None;
+        self.status = ConnectionStatus::Idle;
     }
 }

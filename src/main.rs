@@ -1,8 +1,13 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod config;
 mod discord;
 mod game;
+mod instance;
+mod monitor;
 mod parser;
 mod state;
+mod tray;
 mod watcher;
 
 use std::env;
@@ -15,22 +20,44 @@ use std::time::Duration;
 
 use config::Config;
 use discord::Discord;
-use game::Session;
-use state::{Battle, GameState, Outcome};
-use watcher::{Status, Watcher};
+use monitor::{Monitor, describe};
+use state::GameState;
 
 const HELP: &str = "PranexPresence – inoffizielle Discord Rich Presence
-  pranex-presence                    Einstellungen aus config.toml nutzen
-  pranex-presence --discord          Rich Presence für diese Sitzung aktivieren
-  pranex-presence --discord --debug  Zusätzlich die lokale Debug-Ausgabe zeigen
+  pranex-presence                    Im System-Tray starten (Standard)
+  pranex-presence --discord          Im System-Tray mit aktiviertem Discord starten
+  pranex-presence --discord --debug  Konsolenmodus mit Discord und lokaler Ausgabe
+  pranex-presence --debug            Konsolenmodus nur mit lokaler Ausgabe (ohne Discord)
   pranex-presence --check-discord    Verbindung testen, ohne Status zu setzen
-  pranex-presence --debug            Spielzustände nur lokal anzeigen
   pranex-presence --replay DATEI     Beispieldatei einmal lokal auswerten
   pranex-presence --help             Diese Hilfe anzeigen
 
-Standardmäßig bleibt Discord aus. Live-Modus mit Strg+C beenden.";
+Im System-Tray erfolgt die Steuerung per Klick auf das Symbol im Infobereich.";
 
 static STOP: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+fn attach_console_if_needed() {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_TYPE_UNKNOWN, GetFileType};
+    use windows_sys::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
+
+    // Preserve redirected stdout/stderr pipes (e.g. shell redirection or automated tests).
+    // SAFETY: Queries standard handle metadata and optionally attaches to the parent console.
+    unsafe {
+        let out = GetStdHandle(STD_OUTPUT_HANDLE);
+        let has_valid_output =
+            !out.is_null() && out != INVALID_HANDLE_VALUE && GetFileType(out) != FILE_TYPE_UNKNOWN;
+        if !has_valid_output {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console_if_needed() {}
 
 #[cfg(windows)]
 fn install_stop_handler() -> io::Result<()> {
@@ -53,123 +80,104 @@ fn install_stop_handler() -> io::Result<()> {
     Ok(())
 }
 
+enum Launch {
+    Tray { force_discord: bool },
+    Console { debug: bool, discord: bool },
+    CheckDiscord,
+    Replay(std::ffi::OsString),
+    Help,
+    Invalid,
+}
+
+fn parse_launch() -> Launch {
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [] => Launch::Tray {
+            force_discord: false,
+        },
+        [arg] if arg == "--discord" => Launch::Tray {
+            force_discord: true,
+        },
+        [arg] if arg == "--debug" => Launch::Console {
+            debug: true,
+            discord: false,
+        },
+        [one, two]
+            if (one == "--discord" && two == "--debug")
+                || (one == "--debug" && two == "--discord") =>
+        {
+            Launch::Console {
+                debug: true,
+                discord: true,
+            }
+        }
+        [arg] if arg == "--check-discord" => Launch::CheckDiscord,
+        [arg, path] if arg == "--replay" => Launch::Replay(path.clone()),
+        [arg] if arg == "--help" || arg == "-h" => Launch::Help,
+        _ => Launch::Invalid,
+    }
+}
+
 fn main() -> ExitCode {
-    match run() {
+    let launch = parse_launch();
+    let is_tray = matches!(launch, Launch::Tray { .. });
+    if !is_tray {
+        attach_console_if_needed();
+    }
+    match run(launch) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("Fehler: {error}");
+            if is_tray {
+                tray::show_error(&error.to_string());
+            } else {
+                eprintln!("Fehler: {error}");
+            }
             ExitCode::FAILURE
         }
     }
 }
 
-fn run() -> io::Result<()> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
-    match args.as_slice() {
-        [arg] if arg == "--help" || arg == "-h" => println!("{HELP}"),
-        [arg, path] if arg == "--replay" => {
+fn run(launch: Launch) -> io::Result<()> {
+    match launch {
+        Launch::Help => println!("{HELP}"),
+        Launch::Invalid => return Err(io::Error::new(io::ErrorKind::InvalidInput, HELP)),
+        Launch::Replay(path) => {
             let mut count = 0;
-            watcher::replay(Path::new(path), |state| {
+            watcher::replay(Path::new(&path), |state| {
                 count += 1;
                 println!("[{count}] {}", describe(state));
             })?;
             println!("Wiedergabe beendet. Zustandsänderungen: {count}");
         }
-        [arg] if arg == "--check-discord" => discord::check(&Config::load()?.discord)?,
-        [] => monitor(Config::load()?)?,
-        [arg] if arg == "--debug" || arg == "--discord" => {
-            let mut config = Config::load()?;
-            config.debug |= arg == "--debug";
-            config.discord.enabled = arg == "--discord";
-            monitor(config)?;
+        Launch::CheckDiscord => discord::check(&Config::load()?.discord)?,
+        Launch::Tray { force_discord } => {
+            let Some(_guard) = instance::acquire()? else {
+                tray::show_info("PranexPresence läuft bereits im Infobereich (System-Tray).");
+                return Ok(());
+            };
+            let (mut config, config_path) = Config::load_with_path()?;
+            if force_discord {
+                config.discord.enabled = true;
+            }
+            tray::run(config, config_path)?;
         }
-        [one, two]
-            if (one == "--discord" && two == "--debug")
-                || (one == "--debug" && two == "--discord") =>
-        {
+        Launch::Console { debug, discord } => {
+            let Some(_guard) = instance::acquire()? else {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "PranexPresence läuft bereits. Bitte beende zuerst die laufende Instanz.",
+                ));
+            };
             let mut config = Config::load()?;
-            config.debug = true;
-            config.discord.enabled = true;
-            monitor(config)?;
+            config.debug |= debug;
+            config.discord.enabled = discord;
+            run_console(config)?;
         }
-        _ => return Err(io::Error::new(io::ErrorKind::InvalidInput, HELP)),
     }
     Ok(())
 }
 
-fn describe(state: &GameState) -> String {
-    let mut fields = Vec::new();
-    if let Some(location) = &state.location {
-        fields.push(match &location.area {
-            Some(area) => format!("{area} — {}", location.map),
-            None => location.map.clone(),
-        });
-    }
-    match &state.battle {
-        Battle::Unknown => {}
-        Battle::Idle => fields.push("Kein Kampf".into()),
-        Battle::Active { enemy: None } => fields.push("Im Kampf".into()),
-        Battle::Active { enemy: Some(enemy) } => fields.push(format!("Kampf gegen {enemy}")),
-        Battle::Finished(result) => fields.push(match result {
-            Outcome::Victory => "Kampf beendet (Sieg)".into(),
-            Outcome::Defeat => "Kampf beendet (Niederlage)".into(),
-        }),
-    }
-    if !state.team.is_empty() {
-        let members: Vec<_> = state
-            .team
-            .iter()
-            .map(|member| format!("{} Lv. {}", member.name, member.level))
-            .collect();
-        fields.push(format!("Team (letzter Stand): {}", members.join(", ")));
-    }
-    if fields.is_empty() {
-        return "Noch keine Spieldaten erkannt.".into();
-    }
-    fields.join(" | ")
-}
-
-#[derive(Default)]
-struct Monitor {
-    session: Option<Session>,
-    watcher: Watcher,
-    waiting: bool,
-}
-
-impl Monitor {
-    fn update(
-        &mut self,
-        current: Option<Session>,
-        path: &Path,
-        mut report: impl FnMut(&GameState, Duration),
-    ) -> io::Result<()> {
-        if self.session != current {
-            if self.session.is_some() {
-                println!("Spiel beendet. Spielzustand zurückgesetzt.");
-            }
-            *self = Self {
-                session: current,
-                ..Self::default()
-            };
-            if current.is_some() {
-                println!("Spielclient erkannt.");
-            }
-        }
-        let Some(session) = current else {
-            return Ok(());
-        };
-        let status = self.watcher.poll(path, session.started, |state| {
-            report(state, session.started.elapsed().unwrap_or_default());
-        })?;
-        if status == Status::Waiting && !self.waiting {
-            println!("Warte auf die aktuelle Player.log …");
-        }
-        self.waiting = status == Status::Waiting;
-        Ok(())
-    }
-}
-
-fn monitor(config: Config) -> io::Result<()> {
+fn run_console(config: Config) -> io::Result<()> {
     #[cfg(windows)]
     install_stop_handler()?;
     let path = config.log_path()?;
@@ -208,7 +216,7 @@ fn monitor(config: Config) -> io::Result<()> {
             // location or battle information if the log cannot be read.
             let unknown = GameState::default();
             let state = if result.is_ok() {
-                monitor.watcher.state()
+                monitor.state()
             } else {
                 &unknown
             };
@@ -236,39 +244,5 @@ fn monitor(config: Config) -> io::Result<()> {
     if let Some(discord) = &mut discord {
         discord.clear();
     }
-    Ok(())
-}
-
-#[test]
-fn session_changes_discard_previous_state_even_when_the_pid_is_reused() -> io::Result<()> {
-    use std::{fs, time::UNIX_EPOCH};
-
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("Player.log");
-    fs::write(&path, "[cartel] Area / Park\n[pelea] Arena: 0x02 (DEMO)\n")?;
-    let first = Session {
-        pid: 1,
-        started: UNIX_EPOCH,
-    };
-    let mut monitor = Monitor::default();
-    let mut observed = Vec::new();
-    let mut report = |state: &GameState, _: Duration| observed.push(state.clone());
-    monitor.update(None, &path, &mut report)?;
-    monitor.update(Some(first), &path, &mut report)?;
-    monitor.update(Some(first), &path, &mut report)?;
-    monitor.update(None, &path, &mut report)?;
-    assert!(monitor.session.is_none());
-    monitor.update(Some(first), &path, &mut report)?;
-    let next = Session {
-        started: first.started + Duration::from_secs(1),
-        ..first
-    };
-    monitor.update(Some(next), &path, &mut report)?;
-    fs::write(&path, "[cartel] Area / Lake\n")?;
-    monitor.update(Some(next), &path, &mut report)?;
-    assert_eq!(observed.len(), 4);
-    assert_eq!(observed[0], observed[1]);
-    assert_eq!(observed[1], observed[2]);
-    assert_eq!(observed[3].battle, Battle::Idle);
     Ok(())
 }

@@ -1,4 +1,5 @@
-# Optional. Copy this file to config.toml in the working directory.
+# Optional. Copy this file to config.toml next to pranex-presence.exe
+# (or in the working directory when running via cargo).
 # Show only recognized game state changes in the local console.
 debug = false
 
@@ -11,9 +12,14 @@ debug = false
 enabled = false
 application_id = "1584139893821673604"
 
-# Only applies to Discord. Disable individual fields as needed.
+# Activity title shown in Discord (defaults to "PranexWorld DW3 Online").
+# Set to "" to use the Discord Developer Portal application name instead.
+# activity_name = "PranexWorld DW3 Online"
+
+# Only applies to Discord. Disable or enable individual fields as needed.
 show_location = true
-show_team = true
+# Team levels are based on game log snapshots and stay off by default.
+show_team = false
 show_battle = true
 show_elapsed = true
 

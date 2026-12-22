@@ -37,7 +37,7 @@ fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> 
     let path = temp.path().join("Player.log");
     fs::write(&path, "[cartel] East Sector / Forest Inn\n")?;
     let peer = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default());
+    let mut discord = Discord::with_config(DiscordConfig::default(), false);
     let mut watcher = Watcher::default();
     let now = Instant::now();
     let mut poll = |seconds| -> io::Result<()> {
@@ -71,7 +71,7 @@ fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> 
     assert_eq!(
         sent[3].1["args"]["activity"],
         json!({
-            "type":0, "details":"PranexWorld DW3 Online", "timestamps":{"start":0},
+            "type": 0, "name": "PranexWorld DW3 Online", "timestamps": {"start": 0},
             "assets": default_assets()
         })
     );
@@ -80,7 +80,7 @@ fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> 
 
 #[test]
 fn missing_discord_does_not_queue_old_events_or_reconnect_after_exit() {
-    let mut discord = Discord::<Peer>::with_config(DiscordConfig::default());
+    let mut discord = Discord::<Peer>::with_config(DiscordConfig::default(), false);
     let now = Instant::now();
     let state = exploring();
     let game = Some((SESSION, &state));
@@ -104,11 +104,19 @@ fn exploration_battle_and_results_share_one_process_start() {
     assert_eq!(
         normal,
         json!({
-            "type": 0, "details": "Central Sector — Central Park",
-            "state": "Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2",
+            "type": 0, "name": "PranexWorld DW3 Online",
+            "details": "Central Sector — Central Park",
             "assets": default_assets(),
             "timestamps": { "start": 1700000000 }
         })
+    );
+    let with_team = DiscordConfig {
+        show_team: true,
+        ..DiscordConfig::default()
+    };
+    assert_eq!(
+        activity(&with_team, session, &state)["state"],
+        "Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2"
     );
     state.battle = Battle::Active { enemy: None };
     assert_eq!(activity(&config, session, &state)["details"], "In battle");
@@ -137,7 +145,7 @@ fn disabled_fields_are_absent_in_all_modes() {
         ..DiscordConfig::default()
     };
     let mut state = exploring();
-    let minimal = json!({"type": 0, "details": "PranexWorld DW3 Online"});
+    let minimal = json!({"type": 0, "name": "PranexWorld DW3 Online"});
     assert_eq!(activity(&config, SESSION, &state), minimal);
     state.battle = Battle::Active {
         enemy: Some("Tapirmon".into()),
@@ -146,7 +154,13 @@ fn disabled_fields_are_absent_in_all_modes() {
     config.show_battle = true;
     assert_eq!(
         activity(&config, SESSION, &state),
-        json!({"type":0,"details":"Fighting Tapirmon"})
+        json!({"type": 0, "name": "PranexWorld DW3 Online", "details": "Fighting Tapirmon"})
+    );
+    config.show_battle = false;
+    config.activity_name = Some(String::new());
+    assert_eq!(
+        activity(&config, SESSION, &state),
+        json!({"type": 0, "details": "PranexWorld DW3 Online"})
     );
 }
 
@@ -166,6 +180,7 @@ fn custom_application_id_omits_default_assets() {
 #[test]
 fn optional_assets_buttons_and_utf8_limits() {
     let config = DiscordConfig {
+        show_team: true,
         large_image: Some("demo_large".into()),
         small_image: Some("demo_small".into()),
         website_url: Some("https://example.org/".into()),
@@ -182,6 +197,52 @@ fn optional_assets_buttons_and_utf8_limits() {
     assert_eq!(rich["buttons"].as_array().unwrap().len(), 2);
     assert_eq!(rich["buttons"][0]["url"], "https://example.org/");
     assert_eq!(rich["state"].as_str().unwrap().len(), 127);
+}
+
+#[test]
+fn live_config_toggle_applies_immediately_and_tracks_connection_status() {
+    let first = Peer::default();
+    let second = Peer::default();
+    let mut discord = Discord::with_config(DiscordConfig::default(), false);
+    let state = exploring();
+    let now = Instant::now();
+    assert_eq!(*discord.status(), ConnectionStatus::Idle);
+
+    discord.tick(Some((SESSION, &state)), now, |id| first.connect(id));
+    assert_eq!(*discord.status(), ConnectionStatus::Connected);
+    assert!(first.outgoing.borrow()[1].1["args"]["activity"]["state"].is_null());
+
+    // Enabling show_team must bypass the 5-second rate limit immediately.
+    discord.set_config(DiscordConfig {
+        show_team: true,
+        ..DiscordConfig::default()
+    });
+    discord.tick(
+        Some((SESSION, &state)),
+        now + Duration::from_secs(1),
+        |_| unreachable!(),
+    );
+    assert_eq!(
+        first.outgoing.borrow()[2].1["args"]["activity"]["state"],
+        "Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2"
+    );
+
+    // Switching application_id clears the old session and reconnects cleanly.
+    discord.set_config(DiscordConfig {
+        application_id: "123456789012345678".into(),
+        ..DiscordConfig::default()
+    });
+    assert_eq!(*discord.status(), ConnectionStatus::Idle);
+    discord.tick(
+        Some((SESSION, &state)),
+        now + Duration::from_secs(2),
+        |id| second.connect(id),
+    );
+    assert_eq!(
+        second.outgoing.borrow()[0].1["client_id"],
+        "123456789012345678"
+    );
+    assert_eq!(*discord.status(), ConnectionStatus::Connected);
 }
 
 // A byte-level in-memory peer. Replies arrive in fragments, just like a pipe.
@@ -292,7 +353,7 @@ fn ignores_unrelated_reply_and_reports_set_activity_failure() -> io::Result<()> 
 #[test]
 fn coalesces_changes_skips_duplicates_and_clears_immediately_on_exit() {
     let peer = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default());
+    let mut discord = Discord::with_config(DiscordConfig::default(), false);
     let mut state = exploring();
     let start = Instant::now();
     let mut tick = |game: Option<&GameState>, t| {
@@ -329,7 +390,7 @@ fn coalesces_changes_skips_duplicates_and_clears_immediately_on_exit() {
 fn disconnect_while_idle_retries_and_restores_latest_snapshot() {
     let first = Peer::default();
     let second = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default());
+    let mut discord = Discord::with_config(DiscordConfig::default(), false);
     let mut state = exploring();
     let now = Instant::now();
     let game = Some((SESSION, &state));
@@ -362,7 +423,8 @@ fn disconnect_while_idle_retries_and_restores_latest_snapshot() {
     assert_eq!(sent[2].1["args"]["activity"], Value::Null);
     assert_eq!(sent[4].1["args"]["activity"]["timestamps"]["start"], 50);
     assert_eq!(
-        sent[4].1["args"]["activity"]["details"],
+        sent[4].1["args"]["activity"]["name"],
         "PranexWorld DW3 Online"
     );
+    assert!(sent[4].1["args"]["activity"].get("details").is_none());
 }
