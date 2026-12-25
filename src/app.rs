@@ -1,15 +1,17 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, WindowEvent,
+    AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder,
     menu::{CheckMenuItem, MenuBuilder, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    window::Color,
 };
 
 use crate::config::{Config, DEFAULT_ACTIVITY_NAME, DEFAULT_APPLICATION_ID};
@@ -106,6 +108,7 @@ struct ManagedApp {
     shared: Arc<(Mutex<Shared>, Condvar)>,
     worker: Mutex<Option<JoinHandle<()>>>,
     tray_discord_toggle: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    allow_exit: AtomicBool,
 }
 
 impl ManagedApp {
@@ -313,6 +316,31 @@ fn update_tray_tooltip(app: &AppHandle, status: &AppStatus) {
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+
+    // Create the WebView2 window lazily on demand so closing it releases Chromium RAM in the tray.
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("PranexPresence")
+        .inner_size(1060.0, 720.0)
+        .min_inner_size(840.0, 580.0)
+        .center()
+        .resizable(true)
+        .background_color(Color(9, 11, 20, 255));
+
+    #[cfg(windows)]
+    {
+        builder = builder.additional_browser_args(
+            "--disable-extensions --disable-background-networking --disable-sync",
+        );
+    }
+
+    if let Ok(window) = builder.build() {
+        if let Some(icon) = app.default_window_icon().cloned() {
+            let _ = window.set_icon(icon);
+        }
         let _ = window.show();
         let _ = window.set_focus();
     }
@@ -564,6 +592,7 @@ fn open_external_url(url: String) -> Result<(), String> {
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     let managed = app.state::<ManagedApp>();
+    managed.allow_exit.store(true, Ordering::Relaxed);
     managed.shutdown();
     app.exit(0);
 }
@@ -593,6 +622,7 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
         shared: Arc::clone(&shared),
         worker: Mutex::new(None),
         tray_discord_toggle: Mutex::new(None),
+        allow_exit: AtomicBool::new(false),
     };
 
     let app = tauri::Builder::default()
@@ -670,6 +700,7 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
                     }
                     MENU_QUIT => {
                         let managed = app.state::<ManagedApp>();
+                        managed.allow_exit.store(true, Ordering::Relaxed);
                         managed.shutdown();
                         app.exit(0);
                     }
@@ -681,8 +712,8 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
             }
             tray_builder.build(app)?;
 
-            if start_hidden && let Some(window) = app.get_webview_window("main") {
-                let _ = window.hide();
+            if !start_hidden {
+                show_main_window(handle);
             }
 
             let worker_shared = Arc::clone(&app.state::<ManagedApp>().shared);
@@ -693,12 +724,6 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
             }
 
             Ok(())
-        })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
@@ -715,11 +740,19 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
         .build(tauri::generate_context!())
         .map_err(|error| io::Error::other(format!("GUI konnte nicht gestartet werden: {error}")))?;
 
-    app.run(|app_handle, event| {
-        if matches!(event, RunEvent::Exit) {
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, .. } => {
+            // Keep running lightly in the system tray after closing the WebView window.
+            let managed = app_handle.state::<ManagedApp>();
+            if !managed.allow_exit.load(Ordering::Relaxed) {
+                api.prevent_exit();
+            }
+        }
+        RunEvent::Exit => {
             let managed = app_handle.state::<ManagedApp>();
             managed.shutdown();
         }
+        _ => {}
     });
 
     Ok(())

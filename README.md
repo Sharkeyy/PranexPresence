@@ -1,6 +1,6 @@
 # <img src="assets/pranex-presence.png" width="48" height="48" alt=""> PranexPresence
 
-PranexPresence ist ein inoffizieller Windows-Companion für
+PranexPresence ist ein inoffizieller Windows-Companion von **Sharkey** für
 **PranexWorld DW3 Online** mit moderner Dark-Mode-Oberfläche, Discord Rich
 Presence, System-Tray und eingebauten Guides – komplett unabhängig vom
 Spielteam und ohne Eingriffe in das Spiel.
@@ -33,10 +33,12 @@ target\release\pranex-presence.exe
 3. **Guides:** Durchsuchbare Markdown-Guides mit Kategorie-Filtern, Tabellen und
    Hinweisboxen. Eigene `.md`-Dateien können einfach im Ordner `guides/` neben
    der EXE abgelegt und per **Neu laden** sofort angezeigt werden.
-4. **Minimize-to-Tray:** Beim Schließen des Fensters (`X`) läuft PranexPresence
-   leise im Windows-Infobereich (System-Tray) weiter. Ein Linksklick auf das
-   Tray-Symbol holt das Fenster zurück; **Beenden** im Tray-Menü oder in der
-   Seitenleiste entfernt den Discord-Status und beendet die App vollständig.
+4. **Sparsamer System-Tray:** Beim Schließen des Fensters (`X`) wird die
+   WebView2-Oberfläche vollständig freigegeben und PranexPresence läuft
+   ressourcenschonend im Windows-Infobereich (System-Tray) weiter. Ein
+   Linksklick auf das Tray-Symbol öffnet das Fenster jederzeit wieder;
+   **Beenden** im Tray-Menü oder in der Seitenleiste entfernt den Discord-Status
+   und beendet die App vollständig.
 
 Du kannst die App auch während einer laufenden Partie öffnen. Sie rekonstruiert
 einmal den letzten bekannten Zustand aus der aktuellen `Player.log`.

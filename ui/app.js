@@ -511,7 +511,7 @@ async function init() {
     state.config = res.config;
     state.status = res.status;
     state.defaults = res.defaults;
-    $("app-version").textContent = `Companion v${res.defaults.version}`;
+    $("app-version").textContent = `v${res.defaults.version} · von Sharkey`;
     renderStatus();
     populateSettingsForm();
   } catch (err) {

@@ -3,7 +3,8 @@ name = "pranex-presence"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Unofficial Discord Rich Presence companion for PranexWorld DW3 Online"
+authors = ["Sharkey"]
+description = "Unofficial Discord Rich Presence companion for PranexWorld DW3 Online by Sharkey"
 publish = false
 
 [dependencies]

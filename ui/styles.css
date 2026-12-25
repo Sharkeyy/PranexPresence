@@ -161,6 +161,17 @@ code {
   gap: 10px;
 }
 
+.sidebar-credit {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.sidebar-credit strong {
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
 .mini-status {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);
