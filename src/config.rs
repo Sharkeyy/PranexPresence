@@ -29,6 +29,7 @@ pub struct DiscordConfig {
     pub show_location: bool,
     pub show_team: bool,
     pub show_battle: bool,
+    pub show_party: bool,
     pub show_elapsed: bool,
     pub large_image: Option<String>,
     pub small_image: Option<String>,
@@ -45,6 +46,7 @@ impl Default for DiscordConfig {
             show_location: true,
             show_team: false,
             show_battle: true,
+            show_party: true,
             show_elapsed: true,
             large_image: None,
             small_image: None,
@@ -210,6 +212,7 @@ impl Config {
         let _ = writeln!(out, "show_location = {}", self.discord.show_location);
         let _ = writeln!(out, "show_team = {}", self.discord.show_team);
         let _ = writeln!(out, "show_battle = {}", self.discord.show_battle);
+        let _ = writeln!(out, "show_party = {}", self.discord.show_party);
         let _ = writeln!(out, "show_elapsed = {}", self.discord.show_elapsed);
         if let Some(key) = &self.discord.large_image {
             let _ = writeln!(out, "large_image = {}", toml_string(key));
@@ -369,6 +372,7 @@ mod tests {
         let defaults = Config::parse("")?;
         assert!(!defaults.discord.enabled);
         assert!(!defaults.discord.show_team);
+        assert!(defaults.discord.show_party);
         assert_eq!(defaults.discord.application_id, "1584139893821673604");
         assert_eq!(
             defaults.discord.activity_name(),
@@ -437,6 +441,7 @@ mod tests {
                 show_location: false,
                 show_team: true,
                 show_battle: false,
+                show_party: false,
                 show_elapsed: false,
                 large_image: Some(String::new()),
                 small_image: Some("badge_1".into()),

@@ -65,17 +65,43 @@ impl RuntimeStatus {
 
 fn summarize_state(state: &GameState) -> Option<String> {
     match &state.battle {
-        Battle::Active { enemy: Some(enemy) } => return Some(format!("Kampf gegen {enemy}")),
-        Battle::Active { enemy: None } => return Some("Im Kampf".into()),
+        Battle::Active {
+            enemy: Some(enemy),
+            coop: Some(_),
+        } => return Some(format!("Co-op-Kampf gegen {enemy}")),
+        Battle::Active {
+            enemy: None,
+            coop: Some(players),
+        } => return Some(format!("Im Co-op-Kampf ({players})")),
+        Battle::Active {
+            enemy: Some(enemy),
+            coop: None,
+        } => return Some(format!("Kampf gegen {enemy}")),
+        Battle::Active {
+            enemy: None,
+            coop: None,
+        } => return Some("Im Kampf".into()),
         _ => {}
     }
-    state
+    let location = state
         .location
         .as_ref()
         .map(|location| match &location.area {
             Some(area) => format!("{area} — {}", location.map),
             None => location.map.clone(),
-        })
+        });
+    match (location, state.party) {
+        (Some(loc), Some(party)) => Some(match party.size {
+            Some(size) => format!("{loc} (Party {size})"),
+            None => format!("{loc} (Party)"),
+        }),
+        (Some(loc), None) => Some(loc),
+        (None, Some(party)) => Some(match party.size {
+            Some(size) => format!("In einer Party ({size})"),
+            None => "In einer Party".into(),
+        }),
+        (None, None) => None,
+    }
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {
@@ -169,11 +195,12 @@ mod windows {
     const CMD_TOGGLE_DISCORD: usize = 1001;
     const CMD_TOGGLE_LOCATION: usize = 1002;
     const CMD_TOGGLE_BATTLE: usize = 1003;
-    const CMD_TOGGLE_TEAM: usize = 1004;
-    const CMD_TOGGLE_ELAPSED: usize = 1005;
-    const CMD_OPEN_CONFIG: usize = 1006;
-    const CMD_RELOAD_CONFIG: usize = 1007;
-    const CMD_EXIT: usize = 1008;
+    const CMD_TOGGLE_PARTY: usize = 1004;
+    const CMD_TOGGLE_TEAM: usize = 1005;
+    const CMD_TOGGLE_ELAPSED: usize = 1006;
+    const CMD_OPEN_CONFIG: usize = 1007;
+    const CMD_RELOAD_CONFIG: usize = 1008;
+    const CMD_EXIT: usize = 1009;
 
     struct Shared {
         config: Config,
@@ -357,9 +384,15 @@ mod windows {
                 );
                 append_item(
                     display_menu,
+                    check_flag(config.discord.show_party),
+                    CMD_TOGGLE_PARTY,
+                    "Party & Co-op anzeigen",
+                );
+                append_item(
+                    display_menu,
                     check_flag(config.discord.show_team),
                     CMD_TOGGLE_TEAM,
-                    "Team anzeigen (Momentaufnahme)",
+                    "Team anzeigen",
                 );
                 append_item(
                     display_menu,
@@ -447,6 +480,13 @@ mod windows {
             CMD_TOGGLE_BATTLE => {
                 if let Err(msg) = update_and_save_config(&state.shared, |cfg| {
                     cfg.discord.show_battle = !cfg.discord.show_battle;
+                }) {
+                    message_box(&msg, true);
+                }
+            }
+            CMD_TOGGLE_PARTY => {
+                if let Err(msg) = update_and_save_config(&state.shared, |cfg| {
+                    cfg.discord.show_party = !cfg.discord.show_party;
                 }) {
                     message_box(&msg, true);
                 }
@@ -857,10 +897,25 @@ mod tests {
         );
         state.battle = Battle::Active {
             enemy: Some("Tapirmon".into()),
+            coop: None,
         };
         assert_eq!(
             summarize_state(&state).as_deref(),
             Some("Kampf gegen Tapirmon")
+        );
+        state.battle = Battle::Active {
+            enemy: Some("Tapirmon".into()),
+            coop: Some(2),
+        };
+        assert_eq!(
+            summarize_state(&state).as_deref(),
+            Some("Co-op-Kampf gegen Tapirmon")
+        );
+        state.battle = Battle::Idle;
+        state.party = Some(crate::state::Party { size: Some(2) });
+        assert_eq!(
+            summarize_state(&state).as_deref(),
+            Some("Central Sector — Central Park (Party 2)")
         );
     }
 }

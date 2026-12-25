@@ -247,7 +247,13 @@ mod tests {
         watcher.poll(&path, UNIX_EPOCH, |state| states.push(state.clone()))?;
         assert_eq!(states.len(), 3);
         assert_eq!(states[1].location.as_ref().unwrap().map, "Forest Inn");
-        assert_eq!(states[2].battle, Battle::Active { enemy: None });
+        assert_eq!(
+            states[2].battle,
+            Battle::Active {
+                enemy: None,
+                coop: None,
+            }
+        );
         Ok(())
     }
 

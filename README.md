@@ -26,8 +26,9 @@ target\release\pranex-presence.exe
 2. Klicke (links oder rechts) auf das Tray-Symbol und aktiviere
    **Discord Rich Presence**. Die Einstellung wird automatisch in `config.toml`
    neben der EXE gespeichert.
-3. Im Untermenü **Anzeige** kannst du Standort, Kampf, Team (standardmäßig aus)
-   und Spielzeit jederzeit direkt umschalten. Änderungen greifen sofort.
+3. Im Untermenü **Anzeige** kannst du Standort, Kampf, Party & Co-op,
+   Team (standardmäßig aus) und Spielzeit jederzeit direkt umschalten.
+   Änderungen greifen sofort.
 4. Starte das Spiel wie gewohnt. Solange nur der Launcher läuft, wartet die App.
    Sobald der Spielclient läuft, setzt PranexPresence den Status und entfernt
    ihn beim Spielende oder über **Beenden** im Tray-Menü automatisch wieder.
@@ -66,14 +67,15 @@ Discord anhand der übermittelten Startzeit.
 
 | Situation | Erste Textzeile | Zweite Textzeile |
 | --- | --- | --- |
-| Spiel läuft, Karte noch unbekannt | *(leer, Titel zeigt bereits den Spielnamen)* | Team *(optional, standardmäßig aus)* |
-| Erkundung | Central Sector — Central Park | Team *(optional, standardmäßig aus)* |
-| Kampf | Fighting Tapirmon | Central Sector — Central Park |
+| Spiel läuft, Karte noch unbekannt | *(leer, Titel zeigt bereits den Spielnamen)* | Party / Team *(falls aktiv)* |
+| Erkundung | Central Sector — Central Park | `In a Party` / `In a Party (2)` *(falls in Party)* · Team *(optional)* |
+| Solo-Kampf | Fighting Tapirmon | Central Sector — Central Park |
+| Co-op-Kampf | Co-op Fighting Tapirmon | Central Sector — Central Park |
 
-Ohne erkennbaren Gegner steht dort `In battle`. Nach einem Kampf kehrt die
-Anzeige zur Erkundung zurück. Das Ergebnis ist nur in der lokalen Debug-Konsole
-sichtbar. Bei einem fehlenden oder unlesbaren Log bleibt der Spielname als
-allgemeine Angabe erhalten.
+Ohne erkennbaren Gegner steht dort `In battle` bzw. im Co-op
+`Co-op battle (2 players)`. Nach einem Kampf kehrt die Anzeige zur Erkundung
+zurück. Das Ergebnis ist nur in der lokalen Debug-Konsole sichtbar. Bei einem
+fehlenden oder unlesbaren Log bleibt der Spielname als allgemeine Angabe erhalten.
 
 ### Ausprobieren ohne Spiel
 
@@ -97,8 +99,9 @@ In der vierten Zeile ist der Gegner bereits bekannt.
 | --- | --- |
 | Spielzeit | Windows-Startzeit von `PranexWorld-DW3.exe`. Die Zeit erscheint bei einer Statusänderung. |
 | Gebiet und Karte | `[cartel]` nennt einen Sektor oder eine Stadt und die Karte. `[minimapa]` kann den Kartennamen ergänzen. Bei einer neuen Karte ohne bekanntes Gebiet bleibt das Gebiet leer. |
-| Team und Level | `[campo] partida` liefert eine Momentaufnahme und ist standardmäßig **ausgeschaltet**. Ein Aufstieg wird erst mit der nächsten bestätigten Teamliste sichtbar. Nach einem gemeldeten Teamwechsel ohne Levelangaben verschwindet die alte Liste. |
-| Kampf und Gegner | `[pelea]` meldet Kampfbeginn, Arena und Gegner. Bei mehreren Gegnern bleibt der aktive Gegner unbestimmt. |
+| Team und Level | `[campo] partida` und `[puente]` liefern Team-Snapshots (u. a. beim Spielstart und nach Kämpfen) und sind standardmäßig **ausgeschaltet**. Nach einem gemeldeten Teamwechsel ohne Levelangaben verschwindet die alte Liste bis zum nächsten Snapshot. |
+| Party und Co-op | `[d-terminal] estado Party` erkennt eine aktive Party, `[menu]` und andere lokale `[d-terminal]`-Zustände das Verlassen. Party-Größe und Co-op-Kämpfe stammen aus `[pelea]` und `[escena]` – fremde Spielernamen werden weder gespeichert noch an Discord gesendet. |
+| Kampf und Gegner | `[pelea]` meldet Kampfbeginn, Co-op-Modus, Arena und Gegner. Bei mehreren Gegnern bleibt der aktive Gegner unbestimmt. |
 | Ergebnis | Sieg und Niederlage werden aus der Abschlussmeldung erkannt. JSON und Text für dasselbe Ergebnis führen zu einer einzigen Änderung. |
 
 Die Erkennung stützt sich auf die bisher beobachteten spanischen Logmeldungen.
@@ -149,8 +152,9 @@ enabled = true
 | `application_id` | `"1584139893821673604"` | Gemeinsame öffentliche ID. Eigene IDs als Zeichenkette eintragen. |
 | `activity_name` | `"PranexWorld DW3 Online"` | Angezeigter Aktivitätstitel in Discord (2–128 Zeichen). Mit `activity_name = ""` nutzt Discord stattdessen den App-Namen aus dem Developer Portal. |
 | `show_location` | `true` | Gebiet und Karte anzeigen, auch in Kämpfen. |
-| `show_team` | `false` | Optional: letzten bekannten Teamstand mit Leveln anzeigen (Momentaufnahme). |
+| `show_team` | `false` | Optional: letzten bekannten Teamstand mit Leveln anzeigen. |
 | `show_battle` | `true` | Kampfstatus und erkannten Gegner anzeigen. |
+| `show_party` | `true` | Party-Status (`In a Party`) und Co-op-Kämpfe anzeigen (ohne fremde Spielernamen). |
 | `show_elapsed` | `true` | Startzeit des Spielclients an Discord übermitteln. |
 | `large_image` | `"presence_large"` | Das Logo erscheint bei der gemeinsamen Application ID automatisch (Tooltip `PranexWorld DW3 Online`). Ein eigener Asset-Schlüssel ersetzt es. Mit `large_image = ""` deaktivierst du das Bild. |
 | `small_image` | aus | Optionaler Discord-Asset-Schlüssel für ein kleines Zusatzsymbol. |

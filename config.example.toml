@@ -18,9 +18,10 @@ application_id = "1584139893821673604"
 
 # Only applies to Discord. Disable or enable individual fields as needed.
 show_location = true
-# Team levels are based on game log snapshots and stay off by default.
+# Team levels are updated from game log snapshots and stay off by default.
 show_team = false
 show_battle = true
+show_party = true
 show_elapsed = true
 
 # Our default application uses "presence_large" with the tooltip "PranexWorld DW3 Online".

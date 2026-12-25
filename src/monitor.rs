@@ -81,12 +81,32 @@ pub fn describe(state: &GameState) -> String {
     match &state.battle {
         Battle::Unknown => {}
         Battle::Idle => fields.push("Kein Kampf".into()),
-        Battle::Active { enemy: None } => fields.push("Im Kampf".into()),
-        Battle::Active { enemy: Some(enemy) } => fields.push(format!("Kampf gegen {enemy}")),
+        Battle::Active {
+            enemy: None,
+            coop: Some(players),
+        } => fields.push(format!("Im Co-op-Kampf ({players} Spieler)")),
+        Battle::Active {
+            enemy: Some(enemy),
+            coop: Some(players),
+        } => fields.push(format!("Co-op-Kampf gegen {enemy} ({players} Spieler)")),
+        Battle::Active {
+            enemy: None,
+            coop: None,
+        } => fields.push("Im Kampf".into()),
+        Battle::Active {
+            enemy: Some(enemy),
+            coop: None,
+        } => fields.push(format!("Kampf gegen {enemy}")),
         Battle::Finished(result) => fields.push(match result {
             Outcome::Victory => "Kampf beendet (Sieg)".into(),
             Outcome::Defeat => "Kampf beendet (Niederlage)".into(),
         }),
+    }
+    if let Some(party) = state.party {
+        fields.push(match party.size {
+            Some(size) => format!("Party ({size})"),
+            None => "Party".into(),
+        });
     }
     if !state.team.is_empty() {
         let members: Vec<_> = state

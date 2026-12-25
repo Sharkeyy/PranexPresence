@@ -10,8 +10,10 @@ static LABEL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[\p{L}0-9][\p{L}\p{M}0-9 ._'’&()\-]{0,63}$").expect("valid label pattern")
 });
 static MEMBER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(.+?) Nv ([1-9][0-9]{0,2})(?: EXP [0-9]+ HP [0-9]+/[0-9]+ PM [0-9]+/[0-9]+)?$")
-        .expect("valid member pattern")
+    Regex::new(
+        r"^(.+?) Nv ([1-9][0-9]{0,2})(?: (?:EXP [0-9]+ )?HP [0-9]+/[0-9]+ PM [0-9]+/[0-9]+)?$",
+    )
+    .expect("valid member pattern")
 });
 static ENEMY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^enemigo ([0-9]+): (.+?) \([A-Za-z0-9_|-]+\) HP [0-9]+/[0-9]+ PM [0-9]+/[0-9]+$")
@@ -42,16 +44,16 @@ pub fn parse(line: &str) -> Option<Event> {
             }))
         }
         "[campo" => field(body),
+        "[puente" => bridge(body),
+        "[d-terminal" => d_terminal(body),
+        "[menu" => menu(body),
+        "[escena" => scene(body),
         "[pelea" => battle(body),
         _ => None,
     }
 }
 
-fn field(body: &str) -> Option<Event> {
-    if body.starts_with("equipo cambiado en el menú (") && body.contains("):") {
-        return Some(Event::TeamChanged);
-    }
-    let (_, roster) = body.strip_prefix("partida:")?.split_once(" equipo ")?;
+fn parse_roster(roster: &str) -> Option<Vec<Member>> {
     let team = roster
         .split(',')
         .map(|entry| {
@@ -62,10 +64,99 @@ fn field(body: &str) -> Option<Event> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(Event::TeamSnapshot(team))
+    (!team.is_empty()).then_some(team)
+}
+
+fn field(body: &str) -> Option<Event> {
+    if body.starts_with("equipo cambiado en el menú (") && body.contains("):") {
+        return Some(Event::TeamChanged);
+    }
+    let (_, roster) = body.strip_prefix("partida:")?.split_once(" equipo ")?;
+    Some(Event::TeamSnapshot(parse_roster(roster)?))
+}
+
+fn bridge(body: &str) -> Option<Event> {
+    // Post-battle snapshot: `[puente] partida: bits 72, EXP DV 784; Guilmon Nv 7 EXP ...`
+    if let Some(rest) = body.strip_prefix("partida:") {
+        let (_, roster) = rest.split_once("; ")?;
+        return Some(Event::TeamSnapshot(parse_roster(roster)?));
+    }
+    // Battle-start snapshot: `[puente] Pelea ...; equipo Veemon Nv 15 HP ..., ...`
+    if body.starts_with("Pelea ")
+        && let Some((_, roster)) = body.split_once("; equipo ")
+    {
+        return Some(Event::TeamSnapshot(parse_roster(roster)?));
+    }
+    None
+}
+
+fn d_terminal(body: &str) -> Option<Event> {
+    let status = body.strip_prefix("estado ")?;
+    // Ignore status lines reported for other remote players on the same map.
+    if status.contains("(remoto:") {
+        return None;
+    }
+    match status.trim() {
+        "Party" => Some(Event::PartyActive),
+        "Combate" | "" => None,
+        _ => Some(Event::PartyLeft),
+    }
+}
+
+fn menu(body: &str) -> Option<Event> {
+    match body {
+        "mensaje: Saliste de la party." => Some(Event::PartyLeft),
+        _ => None,
+    }
+}
+
+fn scene(body: &str) -> Option<Event> {
+    let (_, members) = body.split_once(") en grupo: ")?;
+    let count = members
+        .split(',')
+        .filter(|entry| !entry.trim().is_empty())
+        .count();
+    (2..=16)
+        .contains(&count)
+        .then_some(Event::PartySize(count as u8))
+}
+
+/// Counts party entries of the form `Name (status, map, state), ...` without keeping player names.
+fn count_party_entries(roster: &str) -> Option<u8> {
+    let mut depth = 0usize;
+    let mut count = 0usize;
+    for ch in roster.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+                if depth == 0 {
+                    count += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    (depth == 0 && (2..=16).contains(&count)).then_some(count as u8)
 }
 
 fn battle(body: &str) -> Option<Event> {
+    if (body.starts_with("pelea en grupo ") || body.starts_with("pelea sola "))
+        && let Some((_, roster)) = body.split_once("; party: ")
+    {
+        return count_party_entries(roster).map(Event::PartySize);
+    }
+    if body.starts_with("Modo: ")
+        && let Some((_, coop)) = body.split_once(", coop ")
+    {
+        let players: u8 = coop.split_whitespace().next()?.parse().ok()?;
+        return (2..=16)
+            .contains(&players)
+            .then_some(Event::CoopBattle(players));
+    }
     if (body.starts_with("salvajes a la zona (") && body.contains("): nivel "))
         || body.starts_with("Pelea desde el campo: dw3:")
     {
@@ -116,7 +207,7 @@ fn outcome(result: &str) -> Option<Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Battle, GameState};
+    use crate::state::{Battle, GameState, Party};
 
     fn apply(state: &mut GameState, line: &str) -> bool {
         state.apply(parse(line).expect("known event"))
@@ -145,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn team_is_a_snapshot_not_an_experience_estimate() {
+    fn team_updates_from_field_and_bridge_snapshots() {
         let mut state = GameState::default();
         apply(
             &mut state,
@@ -168,9 +259,91 @@ mod tests {
         assert_eq!(state.team[0].level, 3);
         apply(
             &mut state,
+            "[puente] partida: bits 72, EXP DV 120; Veemon Nv 4 EXP 90 HP 140/140 PM 95/95, Guilmon Nv 3 EXP 40 HP 110/110 PM 70/70",
+        );
+        assert_eq!(state.team[0].level, 4);
+        assert_eq!(state.team[1].level, 3);
+        apply(
+            &mut state,
+            "[puente] Pelea dw3:0x21D:7: grupo 0x36, arena 0x08; equipo Guilmon Nv 5 HP 180/180 PM 90/90",
+        );
+        assert_eq!(state.team.len(), 1);
+        assert_eq!(state.team[0].name, "Guilmon");
+        assert_eq!(state.team[0].level, 5);
+        apply(
+            &mut state,
             "[campo] equipo cambiado en el menú (Agumon): se guarda",
         );
         assert!(state.team.is_empty());
+    }
+
+    #[test]
+    fn party_and_coop_battles_track_size_and_ignore_remote_players() {
+        let mut state = GameState::default();
+        assert_eq!(
+            parse("[d-terminal] estado Party (remoto:DemoPlayer (P001PLAY@202))"),
+            None
+        );
+        assert_eq!(parse("[d-terminal] estado Combate"), None);
+
+        assert!(apply(&mut state, "[d-terminal] estado Party"));
+        assert_eq!(state.party, Some(Party { size: None }));
+
+        assert!(apply(
+            &mut state,
+            "[pelea] pelea en grupo en 0x227: entraron PlayerOne, PlayerTwo; no entraron ; party: PlayerOne (en línea, 0x227, libre), PlayerTwo (en línea, 0x227, libre)"
+        ));
+        assert_eq!(state.party, Some(Party { size: Some(2) }));
+        // Repeated `estado Party` must keep the confirmed party size.
+        assert!(!apply(&mut state, "[d-terminal] estado Party"));
+        assert_eq!(state.party, Some(Party { size: Some(2) }));
+
+        assert!(apply(
+            &mut state,
+            "[pelea] Pelea desde el campo: dw3:0x227:zona1:0"
+        ));
+        assert!(apply(
+            &mut state,
+            "[pelea] Modo: mejorado, coop 2 jugadores (salvaje)"
+        ));
+        assert!(apply(
+            &mut state,
+            "[pelea]   enemigo 0: Tapirmon (M002DEMO) HP 25/25 PM 1/1"
+        ));
+        assert_eq!(
+            state.battle,
+            Battle::Active {
+                enemy: Some("Tapirmon".into()),
+                coop: Some(2),
+            }
+        );
+        // Multi-enemy fights clear the single enemy name while keeping co-op active.
+        assert!(apply(
+            &mut state,
+            "[pelea]   enemigo 1: Tapirmon (M002DEMO) HP 25/25 PM 1/1"
+        ));
+        assert_eq!(
+            state.battle,
+            Battle::Active {
+                enemy: None,
+                coop: Some(2),
+            }
+        );
+
+        assert!(apply(
+            &mut state,
+            "[escena] abc123 (3941888) en grupo: PlayerOne, PlayerTwo, PlayerThree"
+        ));
+        assert_eq!(state.party, Some(Party { size: Some(3) }));
+
+        assert!(apply(&mut state, "[menu] mensaje: Saliste de la party."));
+        assert_eq!(state.party, None);
+        assert!(!apply(&mut state, "[d-terminal] estado Vip"));
+
+        // Leaving via non-Party d-terminal state also clears party (e.g. disband/kick).
+        assert!(apply(&mut state, "[d-terminal] estado Party"));
+        assert!(apply(&mut state, "[d-terminal] estado Normal"));
+        assert_eq!(state.party, None);
     }
 
     #[test]
@@ -192,7 +365,8 @@ mod tests {
         assert_eq!(
             state.battle,
             Battle::Active {
-                enemy: Some("Tapirmon".into())
+                enemy: Some("Tapirmon".into()),
+                coop: None,
             }
         );
         assert!(apply(
@@ -205,7 +379,13 @@ mod tests {
         ));
         assert_eq!(state.battle, Battle::Finished(Outcome::Defeat));
         assert!(apply(&mut state, "[pelea] Arena: 0x02 (DEMO)"));
-        assert_eq!(state.battle, Battle::Active { enemy: None });
+        assert_eq!(
+            state.battle,
+            Battle::Active {
+                enemy: None,
+                coop: None,
+            }
+        );
         apply(&mut state, "[cartel] Central Sector / Central Park");
         assert_eq!(state.battle, Battle::Idle);
     }
@@ -228,6 +408,12 @@ mod tests {
             "[minimapa] lugar \"Unclosed",
             "[campo] partida: pack A, bits 1, equipo Veemon Nv 0",
             "[campo] partida: pack A, bits 1, equipo Agumon Nv 1, Bad Nv x",
+            "[d-terminal] modo 3",
+            "[d-terminal] estado Party (remoto:Other)",
+            "[d-terminal] estado Vip (remoto:Other)",
+            "[pelea] Modo: mejorado",
+            "[pelea] Modo: mejorado, coop 1 jugador (salvaje)",
+            "[pelea] pelea sola en 0x227: entraron Solo; party: Solo (en línea, 0x227, libre)",
             "[pelea] enemigo 0: ???",
             "[pelea] Arena: 0x???",
             "[pelea] salvajes a la zona (",

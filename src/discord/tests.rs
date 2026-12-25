@@ -118,10 +118,14 @@ fn exploration_battle_and_results_share_one_process_start() {
         activity(&with_team, session, &state)["state"],
         "Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2"
     );
-    state.battle = Battle::Active { enemy: None };
+    state.battle = Battle::Active {
+        enemy: None,
+        coop: None,
+    };
     assert_eq!(activity(&config, session, &state)["details"], "In battle");
     state.battle = Battle::Active {
         enemy: Some("Tapirmon".into()),
+        coop: None,
     };
     let fight = activity(&config, session, &state);
     assert_eq!(fight["details"], "Fighting Tapirmon");
@@ -140,15 +144,18 @@ fn disabled_fields_are_absent_in_all_modes() {
         show_location: false,
         show_team: false,
         show_battle: false,
+        show_party: false,
         show_elapsed: false,
         large_image: Some(String::new()),
         ..DiscordConfig::default()
     };
     let mut state = exploring();
+    state.party = Some(crate::state::Party { size: Some(2) });
     let minimal = json!({"type": 0, "name": "PranexWorld DW3 Online"});
     assert_eq!(activity(&config, SESSION, &state), minimal);
     state.battle = Battle::Active {
         enemy: Some("Tapirmon".into()),
+        coop: Some(2),
     };
     assert_eq!(activity(&config, SESSION, &state), minimal);
     config.show_battle = true;
@@ -161,6 +168,53 @@ fn disabled_fields_are_absent_in_all_modes() {
     assert_eq!(
         activity(&config, SESSION, &state),
         json!({"type": 0, "details": "PranexWorld DW3 Online"})
+    );
+}
+
+#[test]
+fn party_and_coop_status_display_and_toggle() {
+    use crate::state::Party;
+
+    let mut config = DiscordConfig::default();
+    let mut state = exploring();
+    state.party = Some(Party { size: None });
+    assert_eq!(activity(&config, SESSION, &state)["state"], "In a Party");
+
+    state.party = Some(Party { size: Some(2) });
+    assert_eq!(
+        activity(&config, SESSION, &state)["state"],
+        "In a Party (2)"
+    );
+
+    config.show_team = true;
+    assert_eq!(
+        activity(&config, SESSION, &state)["state"],
+        "In a Party (2) · Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2"
+    );
+
+    state.battle = Battle::Active {
+        enemy: Some("Tapirmon".into()),
+        coop: Some(2),
+    };
+    let coop_single = activity(&config, SESSION, &state);
+    assert_eq!(coop_single["details"], "Co-op Fighting Tapirmon");
+    assert_eq!(coop_single["state"], "Central Sector — Central Park");
+
+    state.battle = Battle::Active {
+        enemy: None,
+        coop: Some(2),
+    };
+    assert_eq!(
+        activity(&config, SESSION, &state)["details"],
+        "Co-op battle (2 players)"
+    );
+
+    config.show_party = false;
+    assert_eq!(activity(&config, SESSION, &state)["details"], "In battle");
+    state.battle = Battle::Idle;
+    assert_eq!(
+        activity(&config, SESSION, &state)["state"],
+        "Veemon Lv. 3 | Guilmon Lv. 2 | Agumon Lv. 2"
     );
 }
 
@@ -367,10 +421,14 @@ fn coalesces_changes_skips_duplicates_and_clears_immediately_on_exit() {
     assert!(peer.outgoing.borrow().is_empty());
     tick(Some(&state), 1);
     tick(Some(&state), 6);
-    state.battle = Battle::Active { enemy: None };
+    state.battle = Battle::Active {
+        enemy: None,
+        coop: None,
+    };
     tick(Some(&state), 7);
     state.battle = Battle::Active {
         enemy: Some("Tapirmon".into()),
+        coop: None,
     };
     tick(Some(&state), 8);
     tick(Some(&state), 12);
@@ -400,6 +458,7 @@ fn disconnect_while_idle_retries_and_restores_latest_snapshot() {
     discord.tick(game, now + Duration::from_secs(8), |_| unreachable!());
     state.battle = Battle::Active {
         enemy: Some("Tapirmon".into()),
+        coop: None,
     };
     discord.tick(
         Some((SESSION, &state)),

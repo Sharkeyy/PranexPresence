@@ -12,6 +12,11 @@ pub struct Member {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Party {
+    pub size: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Outcome {
     Victory,
     Defeat,
@@ -24,6 +29,7 @@ pub enum Battle {
     Idle,
     Active {
         enemy: Option<String>,
+        coop: Option<u8>,
     },
     Finished(Outcome),
 }
@@ -33,7 +39,11 @@ pub enum Event {
     MapLoaded(Location),
     TeamSnapshot(Vec<Member>),
     TeamChanged,
+    PartyActive,
+    PartySize(u8),
+    PartyLeft,
     BattleStarted,
+    CoopBattle(u8),
     Enemy(Option<String>),
     ArenaLoaded,
     BattleEnded(Outcome),
@@ -43,6 +53,7 @@ pub enum Event {
 pub struct GameState {
     pub location: Option<Location>,
     pub team: Vec<Member>,
+    pub party: Option<Party>,
     pub battle: Battle,
 }
 
@@ -66,12 +77,50 @@ impl GameState {
             Event::TeamSnapshot(team) => self.team = team,
             // A menu change has names but no reliable levels.
             Event::TeamChanged => self.team.clear(),
-            Event::BattleStarted => self.battle = Battle::Active { enemy: None },
-            Event::Enemy(enemy) => self.battle = Battle::Active { enemy },
+            Event::PartyActive => {
+                if self.party.is_none() {
+                    self.party = Some(Party { size: None });
+                }
+            }
+            Event::PartySize(size) => {
+                self.party = Some(Party { size: Some(size) });
+            }
+            Event::PartyLeft => self.party = None,
+            Event::BattleStarted => {
+                self.battle = Battle::Active {
+                    enemy: None,
+                    coop: None,
+                };
+            }
+            Event::CoopBattle(players) => {
+                let enemy = match &self.battle {
+                    Battle::Active { enemy, .. } => enemy.clone(),
+                    _ => None,
+                };
+                self.battle = Battle::Active {
+                    enemy,
+                    coop: Some(players),
+                };
+                let size = self
+                    .party
+                    .and_then(|party| party.size)
+                    .map_or(players, |existing| existing.max(players));
+                self.party = Some(Party { size: Some(size) });
+            }
+            Event::Enemy(enemy) => {
+                let coop = match &self.battle {
+                    Battle::Active { coop, .. } => *coop,
+                    _ => None,
+                };
+                self.battle = Battle::Active { enemy, coop };
+            }
             Event::ArenaLoaded => {
                 // In the observed order the arena follows the enemy.
                 if !matches!(self.battle, Battle::Active { .. }) {
-                    self.battle = Battle::Active { enemy: None };
+                    self.battle = Battle::Active {
+                        enemy: None,
+                        coop: None,
+                    };
                 }
             }
             Event::BattleEnded(outcome) => self.battle = Battle::Finished(outcome),

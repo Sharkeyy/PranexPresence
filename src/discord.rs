@@ -44,14 +44,23 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
         });
     let activity_name = config.activity_name();
     let (details, second) = match &state.battle {
-        Battle::Active { enemy } if config.show_battle => {
-            let fight = enemy
-                .as_ref()
-                .map_or_else(|| "In battle".into(), |name| format!("Fighting {name}"));
+        Battle::Active { enemy, coop } if config.show_battle => {
+            let fight = match (config.show_party.then_some(*coop).flatten(), enemy) {
+                (Some(_), Some(name)) => format!("Co-op Fighting {name}"),
+                (Some(players), None) => format!("Co-op battle ({players} players)"),
+                (None, Some(name)) => format!("Fighting {name}"),
+                (None, None) => "In battle".into(),
+            };
             (Some(fight), location)
         }
         _ => {
             // A finished fight immediately returns to the exploration view.
+            let party = config.show_party.then_some(state.party).flatten().map(|p| {
+                p.size.map_or_else(
+                    || "In a Party".into(),
+                    |size| format!("In a Party ({size})"),
+                )
+            });
             let team = (config.show_team && !state.team.is_empty()).then(|| {
                 state
                     .team
@@ -60,13 +69,19 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
                     .collect::<Vec<_>>()
                     .join(" | ")
             });
+            let second = match (party, team) {
+                (Some(party), Some(team)) => Some(format!("{party} · {team}")),
+                (Some(party), None) => Some(party),
+                (None, Some(team)) => Some(team),
+                (None, None) => None,
+            };
             let first = location.filter(|s| s.chars().count() >= 2).or_else(|| {
                 // Only repeat the game name in details if the activity title is not overridden.
                 activity_name
                     .is_none()
                     .then(|| "PranexWorld DW3 Online".into())
             });
-            (first, team)
+            (first, second)
         }
     };
     let mut payload = json!({"type": 0});
