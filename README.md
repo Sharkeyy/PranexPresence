@@ -1,37 +1,42 @@
 # <img src="assets/pranex-presence.png" width="48" height="48" alt=""> PranexPresence
 
-PranexPresence zeigt deinen Spielstatus in **PranexWorld DW3 Online** als
-Discord Rich Presence im Windows-System-Tray oder lokal in der Konsole an. Das
-inoffizielle Community-Projekt ist unabhängig vom Spielteam.
+PranexPresence ist ein inoffizieller Windows-Companion für
+**PranexWorld DW3 Online** mit moderner Dark-Mode-Oberfläche, Discord Rich
+Presence, System-Tray und eingebauten Guides – komplett unabhängig vom
+Spielteam und ohne Eingriffe in das Spiel.
 
-**Phase 4** · Windows 10/11 x64 · Portable EXE ohne Konsolenfenster · Discord
-ist standardmäßig ausgeschaltet. Die gemeinsame Application ID ist bereits enthalten.
+**Phase 5** · Windows 10/11 x64 · Tauri-v2-Desktop-App (WebView2) · Portable EXE
+ohne Konsolenfenster · Discord ist standardmäßig ausgeschaltet. Die gemeinsame
+Application ID ist bereits enthalten.
 
 Das [transparente Logo](assets/pranex-presence.png), das
 [Windows-Symbol](assets/pranex-presence.ico) und die
 [Discord-Grafik](assets/discord.png) liegen im Ordner `assets`.
 
-## Schnellstart (System-Tray)
+## Schnellstart (Desktop-App & System-Tray)
 
 Öffne die Discord-Desktop-App und melde dich an. Starte anschließend die
-portable Release-EXE per Doppelklick (kein Rust erforderlich):
+portable Release-EXE per Doppelklick (kein Rust und kein Node.js erforderlich):
 
 ```text
 target\release\pranex-presence.exe
 ```
 
-1. PranexPresence startet ohne Konsolenfenster und legt sein Symbol im
-   Windows-Infobereich (System-Tray, unten rechts neben der Uhr) ab. Ein
-   Single-Instance-Schutz verhindert versehentlich doppelt gestartete Instanzen.
-2. Klicke (links oder rechts) auf das Tray-Symbol und aktiviere
-   **Discord Rich Presence**. Die Einstellung wird automatisch in `config.toml`
-   neben der EXE gespeichert.
-3. Im Untermenü **Anzeige** kannst du Standort, Kampf, Party & Co-op,
-   Team (standardmäßig aus) und Spielzeit jederzeit direkt umschalten.
-   Änderungen greifen sofort.
-4. Starte das Spiel wie gewohnt. Solange nur der Launcher läuft, wartet die App.
-   Sobald der Spielclient läuft, setzt PranexPresence den Status und entfernt
-   ihn beim Spielende oder über **Beenden** im Tray-Menü automatisch wieder.
+1. **Dashboard:** Zeigt eine **Live-Discord-Vorschau**, den aktuellen Spiel- und
+   Verbindungsstatus sowie Schnellschalter für alle Anzeigeoptionen. Aktiviere
+   dort oben rechts **Discord Rich Presence** – die Einstellung wird sofort in
+   `config.toml` neben der EXE gespeichert.
+2. **Einstellungen:** Alle Optionen (Standort, Kampf, Party & Co-op, Team,
+   Spielzeit, Aktivitätstitel, Profil-Buttons, eigene Application ID,
+   Asset-Schlüssel und eigener `Player.log`-Pfad) lassen sich bequem per UI
+   konfigurieren und direkt gegen Discord testen.
+3. **Guides:** Durchsuchbare Markdown-Guides mit Kategorie-Filtern, Tabellen und
+   Hinweisboxen. Eigene `.md`-Dateien können einfach im Ordner `guides/` neben
+   der EXE abgelegt und per **Neu laden** sofort angezeigt werden.
+4. **Minimize-to-Tray:** Beim Schließen des Fensters (`X`) läuft PranexPresence
+   leise im Windows-Infobereich (System-Tray) weiter. Ein Linksklick auf das
+   Tray-Symbol holt das Fenster zurück; **Beenden** im Tray-Menü oder in der
+   Seitenleiste entfernt den Discord-Status und beendet die App vollständig.
 
 Du kannst die App auch während einer laufenden Partie öffnen. Sie rekonstruiert
 einmal den letzten bekannten Zustand aus der aktuellen `Player.log`.
@@ -43,8 +48,10 @@ dem ursprünglichen Start des Spielclients weiter.
 
 | Option | Verhalten |
 | --- | --- |
-| Ohne Argumente | Startet im Windows-System-Tray (Standard). Ohne `config.toml` bleibt Discord zunächst aus. |
-| `--discord` | Startet im System-Tray mit aktiviertem Discord für diese Sitzung. |
+| Ohne Argumente | Öffnet die Desktop-Oberfläche mit System-Tray (Standard). |
+| `--tray` | Startet direkt minimiert im Windows-System-Tray. |
+| `--discord` | Öffnet die Oberfläche mit aktiviertem Discord für diese Sitzung. |
+| `--discord --tray` | Startet minimiert im System-Tray mit aktiviertem Discord. |
 | `--discord --debug` | Konsolenmodus mit Discord und ausführlicher lokaler Live-Ausgabe. |
 | `--debug` | Konsolenmodus ausschließlich mit lokaler Anzeige (ohne Discord). |
 | `--check-discord` | Prüft die Discord-Verbindung und Application ID ohne Statusänderung. |
@@ -60,10 +67,10 @@ Für die Fehlersuche in PowerShell:
 ### Was Discord anzeigt
 
 Als Aktivitätstitel sendet PranexPresence standardmäßig
-**PranexWorld DW3 Online** (über das RPC-Feld `name`, optional in `config.toml`
-anpassbar). Das Logo zeigt beim Hovern ebenfalls `PranexWorld DW3 Online`. Die
-beiden Textzeilen wechseln je nach Spielsituation. Die Spielzeit berechnet
-Discord anhand der übermittelten Startzeit.
+**PranexWorld DW3 Online** (über das RPC-Feld `name`, in den Einstellungen oder
+in `config.toml` anpassbar). Das Logo zeigt beim Hovern ebenfalls
+`PranexWorld DW3 Online`. Die beiden Textzeilen wechseln je nach Spielsituation.
+Die Spielzeit berechnet Discord anhand der übermittelten Startzeit.
 
 | Situation | Erste Textzeile | Zweite Textzeile |
 | --- | --- | --- |
@@ -93,6 +100,15 @@ In der vierten Zeile ist der Gegner bereits bekannt.
 [4] Central Sector — Central Park | Kampf gegen Tapirmon | Team (letzter Stand): Veemon Lv. 3, Guilmon Lv. 2, Agumon Lv. 2
 ```
 
+## Guides & eigene Markdown-Dateien
+
+Die eingebauten Starter-Guides liegen im Ordner [`guides/`](guides/). Im
+laufenden Betrieb lädt PranexPresence zusätzlich alle `.md`-Dateien aus dem
+Ordner `guides/` direkt neben der EXE (oder im Arbeitsverzeichnis). Neue
+Dateien erscheinen nach einem Klick auf **Neu laden** sofort in der App;
+Dateien mit identischem Dateinamen überschreiben den jeweiligen eingebauten
+Guide.
+
 ## Was die Anzeige bedeutet
 
 | Feld | Quelle und Grenzen |
@@ -113,10 +129,8 @@ Kampfformen als dauerhaftes Team.
 
 Für den portablen Betrieb liegt die optionale Datei `config.toml` direkt
 **neben `pranex-presence.exe`** (alternativ im Arbeitsverzeichnis, falls dort
-bereits eine `config.toml` vorhanden ist). Änderungen über das Tray-Menü werden
-automatisch gespeichert. Über **Konfiguration öffnen** und **Konfiguration neu
-laden** im Tray-Menü kannst du erweiterte Optionen im Editor bearbeiten und
-ohne Neustart übernehmen. Eine kommentierte Vorlage findest du in
+bereits eine `config.toml` vorhanden ist). Änderungen in der Oberfläche werden
+automatisch gespeichert. Eine kommentierte Vorlage findest du in
 [config.example.toml](config.example.toml).
 
 | Einstellung | Standard | Bedeutung |
@@ -130,21 +144,10 @@ Ohne eigenen Pfad sucht die App im aktuellen Windows-Profil nach dieser Datei.
 %USERPROFILE%\AppData\LocalLow\PranexWorld\PranexWorld DW3 Online\Player.log
 ```
 
-Wenn die App auf die Datei wartet, prüfe, ob der Client läuft und in diese
-Datei schreibt. Eine ältere Datei wird beim Spielstart zurückgestellt, bis
-ein aktueller Zeitstempel oder eine Änderung erkennbar ist. Windows kann den
-Zeitstempel bei einer offenen Datei verzögert aktualisieren. Die vorherige
-Sitzung aus `Player-prev.log` wird im Live-Modus nie automatisch eingelesen.
-
 ### Discord konfigurieren
 
-Für den automatischen Discord-Status genügt der Schalter im Tray-Menü oder
-dieser Abschnitt in `config.toml` (allgemeine Einstellungen stehen vor `[discord]`):
-
-```toml
-[discord]
-enabled = true
-```
+Alle Optionen lassen sich im Tab **Einstellungen** oder direkt in `config.toml`
+unter `[discord]` setzen:
 
 | Feld unter `[discord]` | Standard | Bedeutung |
 | --- | --- | --- |
@@ -160,23 +163,6 @@ enabled = true
 | `small_image` | aus | Optionaler Discord-Asset-Schlüssel für ein kleines Zusatzsymbol. |
 | `website_url`, `discord_url` | aus | Optionale öffentliche HTTPS-Links für die Buttons „Website“ und „Discord“. |
 
-Die vier Anzeigeoptionen betreffen ausschließlich die Discord-Ausgabe.
-Das Standardlogo gilt nur für die gemeinsame Application ID.
-Verwende nur öffentliche Links ohne Zugangsdaten oder persönliche Parameter.
-Für die Integration brauchst du weder ein Bot-Token noch ein Client Secret.
-
-### Wenn kein Status erscheint
-
-```powershell
-.\target\release\pranex-presence.exe --check-discord
-```
-
-Bei Verbindungsproblemen prüfe, ob die Desktop-App im selben Windows-Konto
-läuft und du angemeldet bist. Der Browser allein reicht für die
-[lokale Discord-Verbindung](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence)
-unter Windows nicht aus. Nach erfolgreichem Test starte PranexPresence mit
-`--discord --debug` und prüfe die Aktivitätsfreigabe in Discord.
-
 ## Arbeitsweise und Datenschutz
 
 - Die App prüft die Prozessliste einmal pro Sekunde und schläft dazwischen ohne
@@ -184,19 +170,16 @@ unter Windows nicht aus. Nach erfolgreichem Test starte PranexPresence mit
   [eingeschränkte Windows-Prozessabfrage](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
   Sie benötigt keine Administratorrechte, schreibt keine Windows-Registry-Einträge
   und erfordert keinen festen Installationspfad.
+- Die Oberfläche nutzt das in Windows 10/11 integrierte WebView2 mit strikter
+  Content-Security-Policy (`default-src 'self'`) und lädt keinerlei externe
+  Skripte, Schriftarten oder Tracker.
 - Die App öffnet die Logdatei nur lesend und gibt sie nach jeder Abfrage frei.
   Sie merkt sich die Leseposition, prüft die Datei-ID und vergleicht bis zu
-  128 Bytes am letzten Lesepunkt. Nach einem erkannten Austausch oder Leeren
-  baut sie den Zustand neu auf. Sonst verarbeitet sie nur hinzugekommene Daten.
-- Die App wartet auf vollständige Zeilen mit LF oder CRLF. Unterstützt werden
-  UTF-8, UTF-16 mit BOM und Windows-1252 als Rückfall bei ungültigem UTF-8.
-  Zeilen über 64 KiB werden übersprungen.
+  128 Bytes am letzten Lesepunkt.
 - Für die [Discord-Kommunikation](https://docs.discord.com/developers/topics/rpc)
-  verwendet die App eine lokale Windows-Pipe. Bei aktivierter Rich Presence
-  erhält Discord den Spielstatus mit den ausgewählten Feldern. Es werden
-  keine Logzeilen, Dateipfade oder Konsolenausgaben übermittelt. PranexPresence
-  betreibt keine eigenen Server und erhebt keine Telemetrie. Teile für
-  Fehlerberichte ausschließlich anonymisierte Beispiele.
+  verwendet die App eine lokale Windows-Pipe. Es werden keine Logzeilen,
+  Dateipfade oder Konsolenausgaben übermittelt. PranexPresence betreibt keine
+  eigenen Server und erhebt keine Telemetrie.
 - Die App verändert weder Spiel noch Launcher, liest keinen Spielspeicher und
   greift nicht in den Netzwerkverkehr ein. Eine offizielle Freigabe durch die
   Spielentwickler liegt nicht vor. Eine Anti-Cheat-Garantie gibt es daher nicht.
@@ -204,16 +187,14 @@ unter Windows nicht aus. Nach erfolgreichem Test starte PranexPresence mit
 ## Aus dem Quellcode bauen
 
 Du benötigst Rust Stable für `x86_64-pc-windows-msvc` und die Visual Studio
-Build Tools mit C++-Werkzeugen und Windows SDK. Der folgende Befehl erzeugt
-die portable Release-EXE (ohne Konsolenfenster) mit den in `Cargo.lock`
-festgehaltenen Versionen.
+Build Tools mit C++-Werkzeugen und Windows SDK. Das Frontend besteht aus reinem
+HTML, CSS und ES-Modulen unter `ui/` – Node.js wird **nicht** benötigt.
 
 ```powershell
 cargo build --release --locked
 ```
 
-Die EXE liegt danach unter `target\release\pranex-presence.exe`. Während der
-Entwicklung kannst du die App auch ohne separaten Release-Build ausführen.
+Die fertige portable EXE liegt danach unter `target\release\pranex-presence.exe`.
 
 ```powershell
 cargo run -- --replay tests\fixtures\session.txt
@@ -235,9 +216,3 @@ Die automatischen Tests verwenden synthetische Daten, temporäre Dateien und
 eine simulierte Discord-Verbindung. Sie verändern keinen Discord-Status.
 Die Windows-Prozessabfrage und der Single-Instance-Mutex werden am laufenden
 Testprogramm geprüft.
-
-## Nächste Schritte
-
-In Phase 5 sind optionale grafische Einstellungen, dynamische Bilder für
-Kämpfe/Karten, Mehrsprachigkeit (DE, EN, ES, PT) sowie automatisierte
-GitHub-Releases vorgesehen.

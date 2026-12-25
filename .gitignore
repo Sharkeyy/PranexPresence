@@ -1,5 +1,6 @@
-# Cargo build output
+# Cargo and Tauri build output
 /target/
+/gen/
 **/*.rs.bk
 
 # Local settings and credentials

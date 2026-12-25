@@ -1,13 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app;
 mod config;
 mod discord;
 mod game;
+mod guides;
 mod instance;
 mod monitor;
 mod parser;
 mod state;
-mod tray;
 mod watcher;
 
 use std::env;
@@ -23,16 +24,17 @@ use discord::Discord;
 use monitor::{Monitor, describe};
 use state::GameState;
 
-const HELP: &str = "PranexPresence – inoffizielle Discord Rich Presence
-  pranex-presence                    Im System-Tray starten (Standard)
-  pranex-presence --discord          Im System-Tray mit aktiviertem Discord starten
+const HELP: &str = "PranexPresence – inoffizielle Discord Rich Presence & Companion
+  pranex-presence                    Oberfläche mit System-Tray starten (Standard)
+  pranex-presence --tray             Minimiert im System-Tray starten
+  pranex-presence --discord          Oberfläche mit aktiviertem Discord starten
   pranex-presence --discord --debug  Konsolenmodus mit Discord und lokaler Ausgabe
   pranex-presence --debug            Konsolenmodus nur mit lokaler Ausgabe (ohne Discord)
   pranex-presence --check-discord    Verbindung testen, ohne Status zu setzen
   pranex-presence --replay DATEI     Beispieldatei einmal lokal auswerten
   pranex-presence --help             Diese Hilfe anzeigen
 
-Im System-Tray erfolgt die Steuerung per Klick auf das Symbol im Infobereich.";
+Beim Schließen des Fensters (X) läuft PranexPresence im System-Tray weiter.";
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -81,8 +83,14 @@ fn install_stop_handler() -> io::Result<()> {
 }
 
 enum Launch {
-    Tray { force_discord: bool },
-    Console { debug: bool, discord: bool },
+    Gui {
+        force_discord: bool,
+        start_hidden: bool,
+    },
+    Console {
+        debug: bool,
+        discord: bool,
+    },
     CheckDiscord,
     Replay(std::ffi::OsString),
     Help,
@@ -92,12 +100,27 @@ enum Launch {
 fn parse_launch() -> Launch {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [] => Launch::Tray {
+        [] => Launch::Gui {
             force_discord: false,
+            start_hidden: false,
         },
-        [arg] if arg == "--discord" => Launch::Tray {
+        [arg] if arg == "--tray" => Launch::Gui {
+            force_discord: false,
+            start_hidden: true,
+        },
+        [arg] if arg == "--discord" => Launch::Gui {
             force_discord: true,
+            start_hidden: false,
         },
+        [one, two]
+            if (one == "--discord" && two == "--tray")
+                || (one == "--tray" && two == "--discord") =>
+        {
+            Launch::Gui {
+                force_discord: true,
+                start_hidden: true,
+            }
+        }
         [arg] if arg == "--debug" => Launch::Console {
             debug: true,
             discord: false,
@@ -120,15 +143,15 @@ fn parse_launch() -> Launch {
 
 fn main() -> ExitCode {
     let launch = parse_launch();
-    let is_tray = matches!(launch, Launch::Tray { .. });
-    if !is_tray {
+    let is_gui = matches!(launch, Launch::Gui { .. });
+    if !is_gui {
         attach_console_if_needed();
     }
     match run(launch) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            if is_tray {
-                tray::show_error(&error.to_string());
+            if is_gui {
+                app::show_error(&error.to_string());
             } else {
                 eprintln!("Fehler: {error}");
             }
@@ -150,16 +173,21 @@ fn run(launch: Launch) -> io::Result<()> {
             println!("Wiedergabe beendet. Zustandsänderungen: {count}");
         }
         Launch::CheckDiscord => discord::check(&Config::load()?.discord)?,
-        Launch::Tray { force_discord } => {
+        Launch::Gui {
+            force_discord,
+            start_hidden,
+        } => {
             let Some(_guard) = instance::acquire()? else {
-                tray::show_info("PranexPresence läuft bereits im Infobereich (System-Tray).");
+                app::show_info(
+                    "PranexPresence läuft bereits (prüfe die Taskleiste oder den Infobereich).",
+                );
                 return Ok(());
             };
             let (mut config, config_path) = Config::load_with_path()?;
             if force_discord {
                 config.discord.enabled = true;
             }
-            tray::run(config, config_path)?;
+            app::run(config, config_path, start_hidden)?;
         }
         Launch::Console { debug, discord } => {
             let Some(_guard) = instance::acquire()? else {

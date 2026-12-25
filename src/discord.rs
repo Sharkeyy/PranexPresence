@@ -4,16 +4,106 @@ mod tests;
 
 use std::fs::File;
 use std::io;
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::config::DiscordConfig;
 use crate::game::Session;
-use crate::state::{Battle, GameState};
+use crate::state::{Battle, GameState, Location, Member, Party};
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct PreviewButton {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct Preview {
+    pub title: String,
+    pub details: Option<String>,
+    pub state: Option<String>,
+    pub large_text: Option<String>,
+    pub show_large_image: bool,
+    pub started_unix: Option<u64>,
+    pub buttons: Vec<PreviewButton>,
+}
+
+/// Builds a Discord activity preview directly from the same payload rules used for RPC.
+pub fn preview(config: &DiscordConfig, started: Option<SystemTime>, state: &GameState) -> Preview {
+    let session = Session {
+        pid: 0,
+        started: started.unwrap_or_else(|| {
+            SystemTime::now()
+                .checked_sub(Duration::from_secs(14 * 60 + 27))
+                .unwrap_or(UNIX_EPOCH)
+        }),
+    };
+    let payload = activity(config, session, state);
+    let title = payload["name"]
+        .as_str()
+        .unwrap_or("PranexPresence")
+        .to_owned();
+    let details = payload["details"].as_str().map(str::to_owned);
+    let state_line = payload["state"].as_str().map(str::to_owned);
+    let large_text = payload["assets"]["large_text"].as_str().map(str::to_owned);
+    let show_large_image = payload["assets"]["large_image"].as_str().is_some();
+    let started_unix = payload["timestamps"]["start"].as_u64();
+    let buttons = payload["buttons"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    Some(PreviewButton {
+                        label: item["label"].as_str()?.to_owned(),
+                        url: item["url"].as_str()?.to_owned(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Preview {
+        title,
+        details,
+        state: state_line,
+        large_text,
+        show_large_image,
+        started_unix,
+        buttons,
+    }
+}
+
+/// Sample state used on the Dashboard preview card while no game session is active.
+pub fn sample_state() -> GameState {
+    GameState {
+        location: Some(Location {
+            area: Some("Central Sector".into()),
+            map: "Central Park".into(),
+        }),
+        team: vec![
+            Member {
+                name: "Veemon".into(),
+                level: 15,
+            },
+            Member {
+                name: "Guilmon".into(),
+                level: 7,
+            },
+            Member {
+                name: "Agumon".into(),
+                level: 5,
+            },
+        ],
+        party: Some(Party { size: Some(2) }),
+        battle: Battle::Idle,
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub enum ConnectionStatus {
@@ -30,6 +120,14 @@ pub fn check(config: &DiscordConfig) -> io::Result<()> {
         config.application_id
     );
     Ok(())
+}
+
+pub fn check_silent(config: &DiscordConfig) -> io::Result<String> {
+    rpc::Client::connect(&config.application_id)?;
+    Ok(format!(
+        "Discord-Desktop-App erreichbar. Application ID {} wurde akzeptiert.",
+        config.application_id
+    ))
 }
 
 // Keep the Discord payload independent of debug output and raw log lines.

@@ -5,22 +5,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const CONFIG_FILE: &str = "config.toml";
-const DEFAULT_APPLICATION_ID: &str = "1584139893821673604";
-const DEFAULT_ACTIVITY_NAME: &str = "PranexWorld DW3 Online";
+pub const DEFAULT_APPLICATION_ID: &str = "1584139893821673604";
+pub const DEFAULT_ACTIVITY_NAME: &str = "PranexWorld DW3 Online";
 const DEFAULT_LARGE_IMAGE: &str = "presence_large";
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub debug: bool,
-    log_path: Option<PathBuf>,
+    pub log_path: Option<PathBuf>,
     pub discord: DiscordConfig,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DiscordConfig {
     pub enabled: bool,
@@ -176,8 +176,22 @@ impl Config {
         }
     }
 
+    pub fn validate(&self) -> io::Result<()> {
+        if self
+            .log_path
+            .as_ref()
+            .is_some_and(|p| p.as_os_str().is_empty())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "log_path darf nicht leer sein.",
+            ));
+        }
+        self.discord.validate()
+    }
+
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        self.discord.validate()?;
+        self.validate()?;
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
@@ -246,17 +260,7 @@ impl Config {
                     ),
                 )
             })?;
-        if config
-            .log_path
-            .as_ref()
-            .is_some_and(|p| p.as_os_str().is_empty())
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "log_path darf nicht leer sein.",
-            ));
-        }
-        config.discord.validate()?;
+        config.validate()?;
         Ok(config)
     }
 
