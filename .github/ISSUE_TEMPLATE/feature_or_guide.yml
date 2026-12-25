@@ -1,0 +1,33 @@
+name: Feature Request / Guide Update
+description: Suggest a new feature, report new game events (e.g. Raids), or submit a Digimon guide update
+title: "[Suggestion]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Category
+      options:
+        - New Feature / App Improvement
+        - Digimon Guide Correction or Addition
+        - New Game Log Event (e.g. Raids, New Maps)
+        - Translation Improvement (EN / DE / ES / PT)
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe your idea, guide correction, or game event as clearly as possible.
+      placeholder: e.g. Confirmed the Terriermon DRI Agent location in v0.2.4...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context or sanitized examples (optional)
+      description: If sharing game log lines, please remove any real player names first.
+    validations:
+      required: false

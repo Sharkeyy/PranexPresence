@@ -1,0 +1,69 @@
+name: Bug Report
+description: Report a problem with Discord Rich Presence, game detection, or the app UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please fill in the details below so we can reproduce and fix it quickly.
+        **Privacy reminder:** Please do **not** attach your full `Player.log` or share private player names, tokens, or account details.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected to happen instead.
+      placeholder: e.g. Discord stayed on "Waiting for game" even though PranexWorld-DW3.exe was running...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open PranexPresence
+        2. Start PranexWorld DW3 Online
+        3. ...
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: PranexPresence version
+      placeholder: e.g. v0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: App language
+      options:
+        - English (EN)
+        - Deutsch (DE)
+        - Español (ES)
+        - Português (PT)
+    validations:
+      required: false
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context (optional)
+      description: Screenshots, sanitized log lines, or output from `pranex-presence.exe --debug` (remove any player names first).
+    validations:
+      required: false
