@@ -29,6 +29,7 @@ pub struct Preview {
     pub state: Option<String>,
     pub large_text: Option<String>,
     pub show_large_image: bool,
+    pub show_elapsed: bool,
     pub started_unix: Option<u64>,
     pub buttons: Vec<PreviewButton>,
 }
@@ -37,11 +38,7 @@ pub struct Preview {
 pub fn preview(config: &DiscordConfig, started: Option<SystemTime>, state: &GameState) -> Preview {
     let session = Session {
         pid: 0,
-        started: started.unwrap_or_else(|| {
-            SystemTime::now()
-                .checked_sub(Duration::from_secs(14 * 60 + 27))
-                .unwrap_or(UNIX_EPOCH)
-        }),
+        started: started.unwrap_or(UNIX_EPOCH),
     };
     let payload = activity(config, session, state);
     let title = payload["name"]
@@ -52,7 +49,8 @@ pub fn preview(config: &DiscordConfig, started: Option<SystemTime>, state: &Game
     let state_line = payload["state"].as_str().map(str::to_owned);
     let large_text = payload["assets"]["large_text"].as_str().map(str::to_owned);
     let show_large_image = payload["assets"]["large_image"].as_str().is_some();
-    let started_unix = payload["timestamps"]["start"].as_u64();
+    // Only expose a live timestamp when a real game session is active so idle status stays stable.
+    let started_unix = started.and_then(|_| payload["timestamps"]["start"].as_u64());
     let buttons = payload["buttons"]
         .as_array()
         .map(|items| {
@@ -74,6 +72,7 @@ pub fn preview(config: &DiscordConfig, started: Option<SystemTime>, state: &Game
         state: state_line,
         large_text,
         show_large_image,
+        show_elapsed: config.show_elapsed,
         started_unix,
         buttons,
     }
@@ -114,11 +113,7 @@ pub enum ConnectionStatus {
 }
 
 pub fn check(config: &DiscordConfig) -> io::Result<()> {
-    rpc::Client::connect(&config.application_id)?;
-    println!(
-        "Discord hat die Application ID {} akzeptiert. Kein Status gesetzt.",
-        config.application_id
-    );
+    println!("{} Kein Status gesetzt.", check_silent(config)?);
     Ok(())
 }
 
@@ -136,10 +131,7 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
         .location
         .as_ref()
         .filter(|_| config.show_location)
-        .map(|location| match &location.area {
-            Some(area) => format!("{area} — {}", location.map),
-            None => location.map.clone(),
-        });
+        .map(ToString::to_string);
     let activity_name = config.activity_name();
     let (details, second) = match &state.battle {
         Battle::Active { enemy, coop } if config.show_battle => {
@@ -163,7 +155,7 @@ fn activity(config: &DiscordConfig, session: Session, state: &GameState) -> Valu
                 state
                     .team
                     .iter()
-                    .map(|member| format!("{} Lv. {}", member.name, member.level))
+                    .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join(" | ")
             });

@@ -4,8 +4,6 @@
   "description": "Default capability for the PranexPresence main window",
   "windows": ["main"],
   "permissions": [
-    "core:default",
-    "core:event:default",
-    "core:window:default"
+    "core:default"
   ]
 }

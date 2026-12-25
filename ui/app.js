@@ -15,6 +15,7 @@ const state = {
   guideQuery: "",
   toastTimer: null,
   resetArmed: false,
+  resetTimer: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -125,7 +126,11 @@ function renderStatus() {
   stateEl.classList.toggle("hidden", !pv.state);
 
   const timerEl = $("preview-timer");
-  const elapsedText = formatElapsed(pv.started_unix);
+  const elapsedText = pv.started_unix
+    ? formatElapsed(pv.started_unix)
+    : !st.preview_is_live && pv.show_elapsed
+      ? "14:27 vergangen"
+      : "";
   timerEl.textContent = elapsedText;
   timerEl.classList.toggle("hidden", !elapsedText);
 
@@ -255,14 +260,20 @@ function readSettingsForm() {
   return cfg;
 }
 
+function applyStateResponse(res) {
+  state.config = res.config;
+  state.status = res.status;
+  if (res.defaults) {
+    state.defaults = res.defaults;
+  }
+  renderStatus();
+  populateSettingsForm();
+}
+
 async function applyConfig(nextConfig, toastMsg = null) {
   try {
     const res = await invoke("save_config", { config: nextConfig });
-    state.config = res.config;
-    state.status = res.status;
-    state.defaults = res.defaults;
-    renderStatus();
-    populateSettingsForm();
+    applyStateResponse(res);
     setSettingsFeedback("");
     if (toastMsg) showToast(toastMsg);
   } catch (err) {
@@ -544,10 +555,7 @@ function wireEvents() {
   $("btn-reload-config").addEventListener("click", async () => {
     try {
       const res = await invoke("reload_config");
-      state.config = res.config;
-      state.status = res.status;
-      renderStatus();
-      populateSettingsForm();
+      applyStateResponse(res);
       setSettingsFeedback("config.toml wurde neu geladen.", false);
       showToast("Konfiguration neu geladen.");
     } catch (err) {
@@ -561,20 +569,19 @@ function wireEvents() {
     if (!state.resetArmed) {
       state.resetArmed = true;
       btn.textContent = "Wirklich zurücksetzen?";
-      setTimeout(() => {
+      clearTimeout(state.resetTimer);
+      state.resetTimer = setTimeout(() => {
         state.resetArmed = false;
         btn.textContent = "Standardwerte";
       }, 4000);
       return;
     }
+    clearTimeout(state.resetTimer);
     state.resetArmed = false;
     btn.textContent = "Standardwerte";
     try {
       const res = await invoke("reset_config");
-      state.config = res.config;
-      state.status = res.status;
-      renderStatus();
-      populateSettingsForm();
+      applyStateResponse(res);
       setSettingsFeedback("Standardwerte wiederhergestellt.", false);
       showToast("Auf Standardwerte zurückgesetzt.");
     } catch (err) {
@@ -618,12 +625,8 @@ async function init() {
   wireEvents();
   try {
     const res = await invoke("get_state");
-    state.config = res.config;
-    state.status = res.status;
-    state.defaults = res.defaults;
+    applyStateResponse(res);
     $("app-version").textContent = `v${res.defaults.version} · von Sharkey`;
-    renderStatus();
-    populateSettingsForm();
   } catch (err) {
     showToast(`Fehler beim Laden: ${err}`, true);
   }
@@ -636,17 +639,13 @@ async function init() {
   });
 
   await listen("state-updated", (event) => {
-    state.config = event.payload.config;
-    state.status = event.payload.status;
-    renderStatus();
-    populateSettingsForm();
+    applyStateResponse(event.payload);
   });
 
-  // Refresh elapsed timer every second on the Discord preview card.
+  // Refresh elapsed timer every second only while a live game session is running.
   setInterval(() => {
-    const started = state.status?.preview?.started_unix;
-    if (started) {
-      $("preview-timer").textContent = formatElapsed(started);
+    if (state.status?.preview_is_live && state.status?.preview?.started_unix) {
+      $("preview-timer").textContent = formatElapsed(state.status.preview.started_unix);
     }
   }, 1000);
 }

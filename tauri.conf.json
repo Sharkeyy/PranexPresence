@@ -18,8 +18,7 @@
     "publisher": "Sharkey",
     "copyright": "Copyright © 2026 Sharkey",
     "icon": [
-      "assets/pranex-presence.ico",
-      "assets/pranex-presence.png"
+      "assets/pranex-presence.ico"
     ]
   }
 }

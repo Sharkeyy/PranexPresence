@@ -47,11 +47,8 @@ impl Monitor {
             if self.verbose && self.session.is_some() {
                 println!("Spiel beendet. Spielzustand zurückgesetzt.");
             }
-            *self = Self {
-                session: current,
-                verbose: self.verbose,
-                ..Self::new(self.verbose)
-            };
+            *self = Self::new(self.verbose);
+            self.session = current;
             if self.verbose && current.is_some() {
                 println!("Spielclient erkannt.");
             }
@@ -73,10 +70,7 @@ impl Monitor {
 pub fn describe(state: &GameState) -> String {
     let mut fields = Vec::new();
     if let Some(location) = &state.location {
-        fields.push(match &location.area {
-            Some(area) => format!("{area} — {}", location.map),
-            None => location.map.clone(),
-        });
+        fields.push(location.to_string());
     }
     match &state.battle {
         Battle::Unknown => {}
@@ -109,11 +103,7 @@ pub fn describe(state: &GameState) -> String {
         });
     }
     if !state.team.is_empty() {
-        let members: Vec<_> = state
-            .team
-            .iter()
-            .map(|member| format!("{} Lv. {}", member.name, member.level))
-            .collect();
+        let members: Vec<_> = state.team.iter().map(ToString::to_string).collect();
         fields.push(format!("Team (letzter Stand): {}", members.join(", ")));
     }
     if fields.is_empty() {

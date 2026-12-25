@@ -1,3 +1,5 @@
+use std::fmt;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Location {
     // The label may be a sector or a city. The minimap only supplies a map.
@@ -5,10 +7,25 @@ pub struct Location {
     pub map: String,
 }
 
+impl fmt::Display for Location {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.area {
+            Some(area) => write!(f, "{area} — {}", self.map),
+            None => f.write_str(&self.map),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Member {
     pub name: String,
     pub level: u8,
+}
+
+impl fmt::Display for Member {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} Lv. {}", self.name, self.level)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

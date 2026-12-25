@@ -2,9 +2,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use tauri::{
@@ -34,7 +34,6 @@ pub struct AppStatus {
     pub battle: Option<String>,
     pub party: Option<String>,
     pub team: Vec<String>,
-    pub started_unix: Option<u64>,
     pub discord_enabled: bool,
     pub discord_state: String,
     pub discord_message: String,
@@ -42,7 +41,6 @@ pub struct AppStatus {
     pub log_path: String,
     pub log_exists: bool,
     pub config_path: String,
-    pub guides_dir: String,
     pub preview: Preview,
     pub preview_is_live: bool,
 }
@@ -104,6 +102,20 @@ struct Shared {
     status: AppStatus,
 }
 
+impl Shared {
+    fn response(&self) -> AppStateResponse {
+        AppStateResponse {
+            config: self.config.clone(),
+            status: self.status.clone(),
+            defaults: AppDefaults {
+                application_id: DEFAULT_APPLICATION_ID,
+                activity_name: DEFAULT_ACTIVITY_NAME,
+                version: env!("CARGO_PKG_VERSION"),
+            },
+        }
+    }
+}
+
 struct ManagedApp {
     shared: Arc<(Mutex<Shared>, Condvar)>,
     worker: Mutex<Option<JoinHandle<()>>>,
@@ -112,21 +124,15 @@ struct ManagedApp {
 }
 
 impl ManagedApp {
-    fn snapshot(&self) -> Result<AppStateResponse, String> {
-        let guard = self
-            .shared
+    fn lock_shared(&self) -> Result<MutexGuard<'_, Shared>, String> {
+        self.shared
             .0
             .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        Ok(AppStateResponse {
-            config: guard.config.clone(),
-            status: guard.status.clone(),
-            defaults: AppDefaults {
-                application_id: DEFAULT_APPLICATION_ID,
-                activity_name: DEFAULT_ACTIVITY_NAME,
-                version: env!("CARGO_PKG_VERSION"),
-            },
-        })
+            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())
+    }
+
+    fn snapshot(&self) -> Result<AppStateResponse, String> {
+        Ok(self.lock_shared()?.response())
     }
 
     fn sync_tray_toggle(&self, enabled: bool) {
@@ -137,30 +143,9 @@ impl ManagedApp {
         }
     }
 
-    fn apply_config(&self, config: Config, app: &AppHandle) -> Result<AppStateResponse, String> {
-        config.validate().map_err(|error| error.to_string())?;
-        let path = {
-            let guard = self
-                .shared
-                .0
-                .lock()
-                .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-            guard.config_path.clone()
-        };
-        config.save(&path).map_err(|error| {
-            format!(
-                "{} konnte nicht gespeichert werden: {error}",
-                path.display()
-            )
-        })?;
-
+    fn commit_config(&self, config: Config, app: &AppHandle) -> Result<AppStateResponse, String> {
         let response = {
-            let mut guard = self
-                .shared
-                .0
-                .lock()
-                .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-            let enabled = config.discord.enabled;
+            let mut guard = self.lock_shared()?;
             guard.config = config;
             guard.revision += 1;
             if !guard.status.game_running {
@@ -174,17 +159,9 @@ impl ManagedApp {
                     None,
                 );
             } else {
-                guard.status.discord_enabled = enabled;
+                guard.status.discord_enabled = guard.config.discord.enabled;
             }
-            AppStateResponse {
-                config: guard.config.clone(),
-                status: guard.status.clone(),
-                defaults: AppDefaults {
-                    application_id: DEFAULT_APPLICATION_ID,
-                    activity_name: DEFAULT_ACTIVITY_NAME,
-                    version: env!("CARGO_PKG_VERSION"),
-                },
-            }
+            guard.response()
         };
 
         self.sync_tray_toggle(response.config.discord.enabled);
@@ -192,6 +169,24 @@ impl ManagedApp {
         update_tray_tooltip(app, &response.status);
         let _ = app.emit("state-updated", &response);
         Ok(response)
+    }
+
+    fn apply_config(&self, config: Config, app: &AppHandle) -> Result<AppStateResponse, String> {
+        config.validate().map_err(|error| error.to_string())?;
+        let path = self.lock_shared()?.config_path.clone();
+        config.save(&path).map_err(|error| {
+            format!(
+                "{} konnte nicht gespeichert werden: {error}",
+                path.display()
+            )
+        })?;
+        self.commit_config(config, app)
+    }
+
+    fn quit(&self, app: &AppHandle) {
+        self.allow_exit.store(true, Ordering::Relaxed);
+        self.shutdown();
+        app.exit(0);
     }
 
     fn shutdown(&self) {
@@ -245,20 +240,13 @@ fn build_status(
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
 
-    let location = state.location.as_ref().map(|loc| match &loc.area {
-        Some(area) => format!("{area} — {}", loc.map),
-        None => loc.map.clone(),
-    });
+    let location = state.location.as_ref().map(ToString::to_string);
     let battle = summarize_battle(&state.battle);
     let party = state.party.map(|p| match p.size {
         Some(size) => format!("Party ({size} Spieler)"),
         None => "In einer Party".into(),
     });
-    let team = state
-        .team
-        .iter()
-        .map(|member| format!("{} Lv. {}", member.name, member.level))
-        .collect();
+    let team = state.team.iter().map(ToString::to_string).collect();
 
     let (discord_state, discord_message) = if !config.discord.enabled {
         ("disabled".into(), "Ausgeschaltet".into())
@@ -280,9 +268,6 @@ fn build_status(
     } else {
         discord::preview(&config.discord, None, &discord::sample_state())
     };
-    let started_unix = started
-        .and_then(|s| s.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs());
 
     AppStatus {
         game_running,
@@ -291,7 +276,6 @@ fn build_status(
         battle,
         party,
         team,
-        started_unix,
         discord_enabled: config.discord.enabled,
         discord_state,
         discord_message,
@@ -299,9 +283,6 @@ fn build_status(
         log_path,
         log_exists,
         config_path: config_path.to_string_lossy().into_owned(),
-        guides_dir: guides::external_dir(config_path)
-            .to_string_lossy()
-            .into_owned(),
         preview,
         preview_is_live,
     }
@@ -458,51 +439,9 @@ fn reload_config(
     app: AppHandle,
     managed: tauri::State<'_, ManagedApp>,
 ) -> Result<AppStateResponse, String> {
-    let path = {
-        let guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        guard.config_path.clone()
-    };
+    let path = managed.lock_shared()?.config_path.clone();
     let reloaded = Config::load_from(&path).map_err(|error| error.to_string())?;
-    let response = {
-        let mut guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        guard.config = reloaded;
-        guard.revision += 1;
-        if !guard.status.game_running {
-            guard.status = build_status(
-                &guard.config,
-                &guard.config_path,
-                None,
-                false,
-                &GameState::default(),
-                &ConnectionStatus::Idle,
-                None,
-            );
-        } else {
-            guard.status.discord_enabled = guard.config.discord.enabled;
-        }
-        AppStateResponse {
-            config: guard.config.clone(),
-            status: guard.status.clone(),
-            defaults: AppDefaults {
-                application_id: DEFAULT_APPLICATION_ID,
-                activity_name: DEFAULT_ACTIVITY_NAME,
-                version: env!("CARGO_PKG_VERSION"),
-            },
-        }
-    };
-    managed.sync_tray_toggle(response.config.discord.enabled);
-    managed.shared.1.notify_all();
-    update_tray_tooltip(&app, &response.status);
-    let _ = app.emit("state-updated", &response);
-    Ok(response)
+    managed.commit_config(reloaded, &app)
 }
 
 #[tauri::command]
@@ -515,31 +454,17 @@ fn reset_config(
 
 #[tauri::command]
 fn test_discord(managed: tauri::State<'_, ManagedApp>) -> Result<String, String> {
-    let discord_cfg = {
-        let guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        guard.config.discord.clone()
-    };
+    let discord_cfg = managed.lock_shared()?.config.discord.clone();
     discord::check_silent(&discord_cfg).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 fn list_guides(managed: tauri::State<'_, ManagedApp>) -> Result<Vec<Guide>, String> {
-    let (external, progress) = {
-        let guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        (
-            guides::external_dir(&guard.config_path),
-            guides::progress_path(&guard.config_path),
-        )
-    };
-    Ok(guides::load_all(&external, &progress))
+    let config_path = managed.lock_shared()?.config_path.clone();
+    Ok(guides::load_all(
+        &guides::external_dir(&config_path),
+        &guides::progress_path(&config_path),
+    ))
 }
 
 #[tauri::command]
@@ -548,17 +473,9 @@ fn set_guide_completed(
     completed: bool,
     managed: tauri::State<'_, ManagedApp>,
 ) -> Result<Vec<Guide>, String> {
-    let (external, progress) = {
-        let guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        (
-            guides::external_dir(&guard.config_path),
-            guides::progress_path(&guard.config_path),
-        )
-    };
+    let config_path = managed.lock_shared()?.config_path.clone();
+    let external = guides::external_dir(&config_path);
+    let progress = guides::progress_path(&config_path);
     guides::set_completed(&progress, &id, completed)
         .map_err(|error| format!("Fortschritt konnte nicht gespeichert werden: {error}"))?;
     Ok(guides::load_all(&external, &progress))
@@ -567,11 +484,7 @@ fn set_guide_completed(
 #[tauri::command]
 fn open_config_file(managed: tauri::State<'_, ManagedApp>) -> Result<(), String> {
     let (config, path) = {
-        let guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
+        let guard = managed.lock_shared()?;
         (guard.config.clone(), guard.config_path.clone())
     };
     if !path.exists() {
@@ -584,14 +497,7 @@ fn open_config_file(managed: tauri::State<'_, ManagedApp>) -> Result<(), String>
 
 #[tauri::command]
 fn open_guides_dir(managed: tauri::State<'_, ManagedApp>) -> Result<(), String> {
-    let dir = {
-        let guard = managed
-            .shared
-            .0
-            .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        guides::external_dir(&guard.config_path)
-    };
+    let dir = guides::external_dir(&managed.lock_shared()?.config_path);
     fs::create_dir_all(&dir).map_err(|error| {
         format!(
             "Ordner {} konnte nicht erstellt werden: {error}",
@@ -616,10 +522,7 @@ fn open_external_url(url: String) -> Result<(), String> {
 
 #[tauri::command]
 fn quit_app(app: AppHandle) {
-    let managed = app.state::<ManagedApp>();
-    managed.allow_exit.store(true, Ordering::Relaxed);
-    managed.shutdown();
-    app.exit(0);
+    app.state::<ManagedApp>().quit(&app);
 }
 
 pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Result<()> {
@@ -723,12 +626,7 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
                             show_error(&error);
                         }
                     }
-                    MENU_QUIT => {
-                        let managed = app.state::<ManagedApp>();
-                        managed.allow_exit.store(true, Ordering::Relaxed);
-                        managed.shutdown();
-                        app.exit(0);
-                    }
+                    MENU_QUIT => app.state::<ManagedApp>().quit(app),
                     _ => {}
                 });
 
@@ -945,6 +843,8 @@ fn shell_open_url(_url: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::UNIX_EPOCH;
+
     use super::*;
     use crate::state::{Location, Party};
 
@@ -963,6 +863,8 @@ mod tests {
         );
         assert!(!idle.preview_is_live);
         assert_eq!(idle.preview.title, "PranexWorld DW3 Online");
+        assert!(idle.preview.show_elapsed);
+        assert_eq!(idle.preview.started_unix, None);
         assert_eq!(idle.tooltip(), "PranexPresence — Discord aus");
 
         let mut live_cfg = config;
@@ -989,6 +891,7 @@ mod tests {
             None,
         );
         assert!(live.preview_is_live);
+        assert_eq!(live.preview.started_unix, Some(1700000000));
         assert_eq!(
             live.preview.details.as_deref(),
             Some("Co-op Fighting Tapirmon")

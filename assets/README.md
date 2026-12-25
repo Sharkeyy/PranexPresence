@@ -2,9 +2,9 @@
 
 | Datei | Verwendung |
 | --- | --- |
-| [pranex-presence.png](pranex-presence.png) | Transparentes Original (1024 × 1024 RGBA) für die README und die spätere Oberfläche |
+| [pranex-presence.png](pranex-presence.png) | Transparentes Original (1024 × 1024 RGBA) für die README und als Vorlage für die UI-Logos |
 | [discord.png](discord.png) | Quadratisches Discord-Icon mit dunklem Hintergrund und Platz für einen runden Zuschnitt, 1024 × 1024 Pixel |
-| [pranex-presence.ico](pranex-presence.ico) | Symbol der Windows-EXE in 16, 20, 24, 32, 40, 48, 64, 96, 128 und 256 Pixeln, auch für den späteren System-Tray |
+| [pranex-presence.ico](pranex-presence.ico) | Symbol der Windows-EXE in 16, 20, 24, 32, 40, 48, 64, 96, 128 und 256 Pixeln, auch für Fenster und System-Tray |
 
 ## Discord einrichten
 
