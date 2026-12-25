@@ -1,217 +1,165 @@
 # <img src="assets/pranex-presence.png" width="48" height="48" alt=""> PranexPresence
 
-PranexPresence ist ein inoffizieller Windows-Companion von **Sharkey** für
-**PranexWorld DW3 Online** mit moderner Dark-Mode-Oberfläche, Discord Rich
-Presence, System-Tray und eingebauten Guides – komplett unabhängig vom
-Spielteam und ohne Eingriffe in das Spiel.
+PranexPresence is an unofficial Windows companion app by **Sharkey** for
+**PranexWorld DW3 Online**. It adds Discord Rich Presence, a dark-mode dashboard
+with a live preview, a lightweight system-tray mode, and built-in Digimon guides
+with progress tracking — completely independent of the game team and without
+modifying the game.
 
-**Phase 5** · Windows 10/11 x64 · Tauri-v2-Desktop-App (WebView2) · Portable EXE
-ohne Konsolenfenster · Discord ist standardmäßig ausgeschaltet. Die gemeinsame
-Application ID ist bereits enthalten.
+**Windows 10/11 x64** · **Single Portable EXE** · **Read-Only** · **Open Source**
 
-Das [transparente Logo](assets/pranex-presence.png), das
-[Windows-Symbol](assets/pranex-presence.ico) und die
-[Discord-Grafik](assets/discord.png) liegen im Ordner `assets`.
+---
 
-## Schnellstart (Desktop-App & System-Tray)
+## Features
 
-Öffne die Discord-Desktop-App und melde dich an. Starte anschließend die
-portable Release-EXE per Doppelklick (kein Rust und kein Node.js erforderlich):
+- **Discord Rich Presence (opt-in):** Automatically displays your current sector
+  and map, solo & co-op battles, party status, elapsed play time, and optional
+  Digimon team levels — with a live Discord card preview inside the app.
+- **Built-in Digimon Guides & Checklist:** Includes guides for all 13 DRI
+  Digimon in **English, German, Spanish, and Portuguese** with search, category
+  and open/done filters, a progress bar, and persistent check-off tracking. Add
+  your own Markdown (`.md`) guides anytime.
+- **Multi-Language UI (EN / DE / ES / PT):** Automatically detects your Windows
+  display language on first launch (falling back to English) and lets you switch
+  instantly between English, Deutsch, Español, and Português in the sidebar or
+  Settings — including the system tray and all built-in guides.
+- **Lightweight System Tray:** Closing the window (`X`) releases the UI memory
+  and keeps PranexPresence running quietly in the Windows system tray. Click the
+  tray icon to reopen it anytime, or choose **Quit** to clear your Discord
+  status and exit completely.
+- **Single Clean EXE:** No installer and no extra files next to the executable.
+  Settings and guide progress are stored automatically in
+  `%APPDATA%\PranexPresence\`.
 
-```text
-target\release\pranex-presence.exe
-```
+---
 
-1. **Dashboard:** Zeigt eine **Live-Discord-Vorschau**, den aktuellen Spiel- und
-   Verbindungsstatus sowie Schnellschalter für alle Anzeigeoptionen. Aktiviere
-   dort oben rechts **Discord Rich Presence** – die Einstellung wird automatisch
-   unter `%APPDATA%\PranexPresence\config.toml` gespeichert, sodass neben der
-   EXE keine Dateien entstehen.
-2. **Einstellungen:** Alle Optionen (Standort, Kampf, Party & Co-op, Team,
-   Spielzeit, Aktivitätstitel, Profil-Buttons, eigene Application ID,
-   Asset-Schlüssel und eigener `Player.log`-Pfad) lassen sich bequem per UI
-   konfigurieren und direkt gegen Discord testen.
-3. **Guides:** Durchsuchbare Markdown-Guides mit Kategorie-Filtern, Abhak-Fortschritt,
-   Tabellen und Hinweisboxen. Eigene `.md`-Dateien können einfach im Ordner
-   `%APPDATA%\PranexPresence\guides\` abgelegt (per **Guides-Ordner öffnen**)
-   und über **Neu laden** sofort angezeigt werden.
-4. **Sparsamer System-Tray:** Beim Schließen des Fensters (`X`) wird die
-   WebView2-Oberfläche vollständig freigegeben und PranexPresence läuft
-   ressourcenschonend im Windows-Infobereich (System-Tray) weiter. Ein
-   Linksklick auf das Tray-Symbol öffnet das Fenster jederzeit wieder;
-   **Beenden** im Tray-Menü oder in der Seitenleiste entfernt den Discord-Status
-   und beendet die App vollständig.
+## Quick Start
 
-Du kannst die App auch während einer laufenden Partie öffnen. Sie rekonstruiert
-einmal den letzten bekannten Zustand aus der aktuellen `Player.log`.
-Bei einer unterbrochenen Discord-Verbindung versucht sie während des Spiels
-alle zehn Sekunden, die Verbindung wiederherzustellen. Die Zeit läuft ab
-dem ursprünglichen Start des Spielclients weiter.
+1. Download **`pranex-presence.exe`** from the
+   [Releases page](https://github.com/Sharkeyy/PranexPresence/releases).
+2. Make sure the **Discord desktop app** is running and signed in.
+3. Double-click **`pranex-presence.exe`** (no installation required).
+4. Enable **Discord Rich Presence** using the toggle in the top-right corner of
+   the Dashboard.
 
-### Startoptionen
+You can start PranexPresence before or during a game session — it automatically
+detects `PranexWorld-DW3.exe` and picks up your current state from the active
+game log. If Discord disconnects temporarily, PranexPresence retries every 10
+seconds while keeping your original session timer.
 
-| Option | Verhalten |
+> [!IMPORTANT]
+> **Windows SmartScreen Notice:** Because `pranex-presence.exe` is an unsigned
+> open-source release (no paid code-signing certificate), Windows may show
+> *"Windows protected your PC"* on first launch. Click **More info → Run anyway**,
+> or inspect the code and build the executable yourself from source below.
+
+---
+
+## What Discord Shows
+
+By default, PranexPresence displays **PranexWorld DW3 Online** as the activity
+title with its custom logo (both customizable in Settings). Every field —
+location, battle, party & co-op, team, elapsed time, and optional profile
+buttons — can be toggled individually.
+
+| Situation | First line (`details`) | Second line (`state`) |
+| --- | --- | --- |
+| Game running, map not yet loaded | *(empty — title already shows the game)* | Party / Team *(if enabled)* |
+| Exploring | `Central Sector — Central Park` | `In a Party` / `In a Party (2)` *(if in a party)* · Team *(optional)* |
+| Solo battle | `Fighting Tapirmon` | `Central Sector — Central Park` |
+| Co-op battle | `Co-op Fighting Tapirmon` | `Central Sector — Central Park` |
+
+For multi-enemy battles or unidentified opponents, Discord shows `In battle` or
+`Co-op battle (N players)`. Team levels are **off by default** and can be
+enabled anytime in the Dashboard or Settings.
+
+---
+
+## Guides & Saved Data
+
+All user data is saved automatically under `%APPDATA%\PranexPresence\`:
+
+- `config.toml` — your app and Discord settings
+- `guides-progress.json` — your checked-off Digimon guides
+- `guides\` — optional folder for your own custom `.md` guides (open it from the
+  **Guides** tab via **Open Guides folder**, drop in `.md` files, and click
+  **Reload**; matching filenames override built-in guides)
+
+**Optional Portable Mode:** If you prefer keeping all data in a portable folder,
+simply place a `config.toml` directly next to `pranex-presence.exe` —
+PranexPresence will automatically use that folder instead.
+
+---
+
+## Privacy & Safety
+
+- **Read-only log monitoring:** Opens `Player.log` in read-only mode once per
+  second and closes the handle immediately afterward.
+- **No game interference:** Does not modify the game or launcher, read game
+  memory, inject DLLs, intercept network traffic, require administrator rights,
+  or write to the Windows Registry.
+- **Privacy-first:** Connects only to your local Discord desktop client via
+  Windows IPC. No telemetry, no external servers, no raw log lines, and no other
+  players' names are ever stored or sent to Discord.
+- **Disclaimer:** PranexPresence is an unofficial fan-made companion developed
+  by **Sharkey** and is not affiliated with or endorsed by the PranexWorld team,
+  Bandai, or Toei Animation. Because it is unofficial, no anti-cheat guarantee
+  can be provided.
+
+---
+
+## For Developers & Advanced Users
+
+### Launch Options (CLI)
+
+| Flag | Behavior |
 | --- | --- |
-| Ohne Argumente | Öffnet die Desktop-Oberfläche mit System-Tray (Standard). |
-| `--tray` | Startet direkt minimiert im Windows-System-Tray. |
-| `--discord` | Öffnet die Oberfläche mit aktiviertem Discord für diese Sitzung. |
-| `--discord --tray` | Startet minimiert im System-Tray mit aktiviertem Discord. |
-| `--discord --debug` | Konsolenmodus mit Discord und ausführlicher lokaler Live-Ausgabe. |
-| `--debug` | Konsolenmodus ausschließlich mit lokaler Anzeige (ohne Discord). |
-| `--check-discord` | Prüft die Discord-Verbindung und Application ID ohne Statusänderung. |
-| `--replay DATEI` | Wertet eine Logdatei einmal lokal aus. Ignoriert `config.toml`. |
-| `--help` | Zeigt die Hilfe an. |
+| *(none)* | Open the desktop GUI with system tray (default). |
+| `--tray` | Start minimized in the Windows system tray. |
+| `--discord` | Start with Discord Rich Presence enabled for this session. |
+| `--discord --tray` | Start minimized in the system tray with Discord enabled. |
+| `--discord --debug` | Console mode with Discord enabled and live state output. |
+| `--debug` | Console-only mode without Discord. |
+| `--check-discord` | Test local Discord IPC connectivity without setting a status. |
+| `--replay FILE` | Parse a log file once locally (ignores `config.toml`). |
+| `--help` | Print command-line help. |
 
-Für die Fehlersuche in PowerShell:
+Example replay using the synthetic test fixture:
 
 ```powershell
-.\target\release\pranex-presence.exe --discord --debug
+.\pranex-presence.exe --replay tests\fixtures\session.txt
 ```
 
-### Was Discord anzeigt
+### Configuration & Technical Notes
 
-Als Aktivitätstitel sendet PranexPresence standardmäßig
-**PranexWorld DW3 Online** (über das RPC-Feld `name`, in den Einstellungen oder
-in `config.toml` anpassbar). Das Logo zeigt beim Hovern ebenfalls
-`PranexWorld DW3 Online`. Die beiden Textzeilen wechseln je nach Spielsituation.
-Die Spielzeit berechnet Discord anhand der übermittelten Startzeit.
+- Every option in the Settings tab maps directly to `config.toml` — see
+  [config.example.toml](config.example.toml) for a fully commented reference
+  (including custom `log_path`, `application_id`, `activity_name`, Discord asset
+  keys, and optional HTTPS buttons).
+- Without a custom `log_path`, PranexPresence reads
+  `%USERPROFILE%\AppData\LocalLow\PranexWorld\PranexWorld DW3 Online\Player.log`
+  and checks the start time of `PranexWorld-DW3.exe` via
+  `PROCESS_QUERY_LIMITED_INFORMATION` (`GetProcessTimes`).
+- State detection parses Spanish game log tags (`[cartel]`, `[minimapa]`,
+  `[campo]`, `[puente]`, `[d-terminal]`, `[menu]`, `[escena]`, `[pelea]`) and
+  ignores unknown lines.
+- Built with **Rust** + **Tauri v2** (Windows WebView2 with strict
+  `default-src 'self'` CSP, zero external scripts/fonts, and vanilla HTML/CSS/JS
+  frontend). Logo artwork and Discord Developer Portal assets are documented in
+  [assets/README.md](assets/README.md).
 
-| Situation | Erste Textzeile | Zweite Textzeile |
-| --- | --- | --- |
-| Spiel läuft, Karte noch unbekannt | *(leer, Titel zeigt bereits den Spielnamen)* | Party / Team *(falls aktiv)* |
-| Erkundung | Central Sector — Central Park | `In a Party` / `In a Party (2)` *(falls in Party)* · Team *(optional)* |
-| Solo-Kampf | Fighting Tapirmon | Central Sector — Central Park |
-| Co-op-Kampf | Co-op Fighting Tapirmon | Central Sector — Central Park |
+### Build from Source
 
-Ohne erkennbaren Gegner steht dort `In battle` bzw. im Co-op
-`Co-op battle (2 players)`. Nach einem Kampf kehrt die Anzeige zur Erkundung
-zurück. Das Ergebnis ist nur in der lokalen Debug-Konsole sichtbar. Bei einem
-fehlenden oder unlesbaren Log bleibt der Spielname als allgemeine Angabe erhalten.
-
-### Ausprobieren ohne Spiel
-
-Die mitgelieferte Beispieldatei enthält eine erfundene Partie. Der folgende
-Befehl zeigt zehn Zustandsänderungen, darunter einen Sieg und eine Niederlage,
-und beendet sich anschließend.
-
-```powershell
-.\target\release\pranex-presence.exe --replay tests\fixtures\session.txt
-```
-
-In der vierten Zeile ist der Gegner bereits bekannt.
-
-```text
-[4] Central Sector — Central Park | Kampf gegen Tapirmon | Team (letzter Stand): Veemon Lv. 3, Guilmon Lv. 2, Agumon Lv. 2
-```
-
-## Guides & Fortschritt
-
-Die eingebauten deutschen Guides zu allen 13 Digimon (inkl. Übersicht und
-DRI-Tipps) liegen im Ordner [`guides/`](guides/). Jeder Digimon-Guide lässt
-sich direkt in der App als **erledigt abhaken** – der Fortschritt wird automatisch
-unter `%APPDATA%\PranexPresence\guides-progress.json` gespeichert. Zusätzlich lädt
-PranexPresence alle `.md`-Dateien aus `%APPDATA%\PranexPresence\guides\`; neue
-Dateien erscheinen nach einem Klick auf **Neu laden** sofort in der App, und
-Dateien mit identischem Dateinamen überschreiben den jeweiligen eingebauten Guide.
-
-## Was die Anzeige bedeutet
-
-| Feld | Quelle und Grenzen |
-| --- | --- |
-| Spielzeit | Windows-Startzeit von `PranexWorld-DW3.exe`. Die Zeit erscheint bei einer Statusänderung. |
-| Gebiet und Karte | `[cartel]` nennt einen Sektor oder eine Stadt und die Karte. `[minimapa]` kann den Kartennamen ergänzen. Bei einer neuen Karte ohne bekanntes Gebiet bleibt das Gebiet leer. |
-| Team und Level | `[campo] partida` und `[puente]` liefern Team-Snapshots (u. a. beim Spielstart und nach Kämpfen) und sind standardmäßig **ausgeschaltet**. Nach einem gemeldeten Teamwechsel ohne Levelangaben verschwindet die alte Liste bis zum nächsten Snapshot. |
-| Party und Co-op | `[d-terminal] estado Party` erkennt eine aktive Party, `[menu]` und andere lokale `[d-terminal]`-Zustände das Verlassen. Party-Größe und Co-op-Kämpfe stammen aus `[pelea]` und `[escena]` – fremde Spielernamen werden weder gespeichert noch an Discord gesendet. |
-| Kampf und Gegner | `[pelea]` meldet Kampfbeginn, Co-op-Modus, Arena und Gegner. Bei mehreren Gegnern bleibt der aktive Gegner unbestimmt. |
-| Ergebnis | Sieg und Niederlage werden aus der Abschlussmeldung erkannt. JSON und Text für dasselbe Ergebnis führen zu einer einzigen Änderung. |
-
-Die Erkennung stützt sich auf die bisher beobachteten spanischen Logmeldungen.
-Andere Spielversionen oder Sprachen können abweichen. Unbekannte Zeilen werden
-übersprungen. Die App berechnet keine Level aus EXP und übernimmt keine
-Kampfformen als dauerhaftes Team.
-
-## Lokale Einstellungen
-
-Standardmäßig speichert PranexPresence alle Nutzerdaten sauber im Windows-Profil
-unter `%APPDATA%\PranexPresence\` (`config.toml`, `guides-progress.json` und
-optional `guides\`) – du brauchst also sichtbar **nur eine einzelne
-`pranex-presence.exe`**. Falls du bewusst einen portablen Ordner nutzen
-möchtest, lege einfach eine eigene `config.toml` direkt neben die EXE (dann
-werden alle Daten stattdessen dort abgelegt). Änderungen in der Oberfläche
-werden automatisch gespeichert. Eine kommentierte Vorlage findest du in
-[config.example.toml](config.example.toml).
-
-| Einstellung | Standard | Bedeutung |
-| --- | --- | --- |
-| `debug` | `false` | Mit `true` werden Spielzustände im Konsolenmodus auch ohne `--debug` lokal angezeigt. |
-| `log_path` | automatisch | Optionaler Pfad zur aktuellen `Player.log`. Verwende einfache Anführungszeichen für Windows-Pfade. |
-
-Ohne eigenen Pfad sucht die App im aktuellen Windows-Profil nach dieser Datei.
-
-```text
-%USERPROFILE%\AppData\LocalLow\PranexWorld\PranexWorld DW3 Online\Player.log
-```
-
-### Discord konfigurieren
-
-Alle Optionen lassen sich im Tab **Einstellungen** oder direkt in `config.toml`
-unter `[discord]` setzen:
-
-| Feld unter `[discord]` | Standard | Bedeutung |
-| --- | --- | --- |
-| `enabled` | `false` | Discord beim Start aktivieren. |
-| `application_id` | `"1584139893821673604"` | Gemeinsame öffentliche ID. Eigene IDs als Zeichenkette eintragen. |
-| `activity_name` | `"PranexWorld DW3 Online"` | Angezeigter Aktivitätstitel in Discord (2–128 Zeichen). Mit `activity_name = ""` nutzt Discord stattdessen den App-Namen aus dem Developer Portal. |
-| `show_location` | `true` | Gebiet und Karte anzeigen, auch in Kämpfen. |
-| `show_team` | `false` | Optional: letzten bekannten Teamstand mit Leveln anzeigen. |
-| `show_battle` | `true` | Kampfstatus und erkannten Gegner anzeigen. |
-| `show_party` | `true` | Party-Status (`In a Party`) und Co-op-Kämpfe anzeigen (ohne fremde Spielernamen). |
-| `show_elapsed` | `true` | Startzeit des Spielclients an Discord übermitteln. |
-| `large_image` | `"presence_large"` | Das Logo erscheint bei der gemeinsamen Application ID automatisch (Tooltip `PranexWorld DW3 Online`). Ein eigener Asset-Schlüssel ersetzt es. Mit `large_image = ""` deaktivierst du das Bild. |
-| `small_image` | aus | Optionaler Discord-Asset-Schlüssel für ein kleines Zusatzsymbol. |
-| `website_url`, `discord_url` | aus | Optionale öffentliche HTTPS-Links für die Buttons „Website“ und „Discord“. |
-
-## Arbeitsweise und Datenschutz
-
-- Die App prüft die Prozessliste einmal pro Sekunde und schläft dazwischen ohne
-  Busy-Loop. Für die Startzeit verwendet sie nur eine
-  [eingeschränkte Windows-Prozessabfrage](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
-  Sie benötigt keine Administratorrechte, schreibt keine Windows-Registry-Einträge
-  und erfordert keinen festen Installationspfad.
-- Die Oberfläche nutzt das in Windows 10/11 integrierte WebView2 mit strikter
-  Content-Security-Policy (`default-src 'self'`) und lädt keinerlei externe
-  Skripte, Schriftarten oder Tracker.
-- Die App öffnet die Logdatei nur lesend und gibt sie nach jeder Abfrage frei.
-  Sie merkt sich die Leseposition, prüft die Datei-ID und vergleicht bis zu
-  128 Bytes am letzten Lesepunkt.
-- Für die [Discord-Kommunikation](https://docs.discord.com/developers/topics/rpc)
-  verwendet die App eine lokale Windows-Pipe. Es werden keine Logzeilen,
-  Dateipfade oder Konsolenausgaben übermittelt. PranexPresence betreibt keine
-  eigenen Server und erhebt keine Telemetrie.
-- Die App verändert weder Spiel noch Launcher, liest keinen Spielspeicher und
-  greift nicht in den Netzwerkverkehr ein. Eine offizielle Freigabe durch die
-  Spielentwickler liegt nicht vor. Eine Anti-Cheat-Garantie gibt es daher nicht.
-
-## Aus dem Quellcode bauen
-
-Du benötigst Rust Stable für `x86_64-pc-windows-msvc` und die Visual Studio
-Build Tools mit C++-Werkzeugen und Windows SDK. Das Frontend besteht aus reinem
-HTML, CSS und ES-Modulen unter `ui/` – Node.js wird **nicht** benötigt.
+Requires **Rust Stable** (`x86_64-pc-windows-msvc`) and the **Visual Studio
+Build Tools** (C++ workload + Windows SDK). **Node.js is not required.**
 
 ```powershell
 cargo build --release --locked
 ```
 
-Die fertige portable EXE liegt danach unter `target\release\pranex-presence.exe`.
+The standalone executable is written to `target\release\pranex-presence.exe`.
 
-```powershell
-cargo run -- --replay tests\fixtures\session.txt
-cargo run -- --debug
-cargo run -- --check-discord
-cargo run -- --discord --debug
-```
-
-### Qualitätsprüfungen
+### Quality Checks
 
 ```powershell
 cargo fmt --check
@@ -220,7 +168,5 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Die automatischen Tests verwenden synthetische Daten, temporäre Dateien und
-eine simulierte Discord-Verbindung. Sie verändern keinen Discord-Status.
-Die Windows-Prozessabfrage und der Single-Instance-Mutex werden am laufenden
-Testprogramm geprüft.
+All tests use synthetic fixtures, temporary files, and an in-memory mock Discord
+pipe — running `cargo test` never touches your real Discord status.

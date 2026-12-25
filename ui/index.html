@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -13,22 +13,22 @@
         <img src="logo.png" alt="PranexPresence Logo" class="brand-logo">
         <div>
           <div class="brand-name">PranexPresence</div>
-          <div class="brand-sub" id="app-version">v0.1.0 · von Sharkey</div>
+          <div class="brand-sub" id="app-version">v0.1.0 · by Sharkey</div>
         </div>
       </div>
 
-      <nav class="nav" aria-label="Hauptnavigation">
+      <nav class="nav" id="main-nav" aria-label="Main navigation">
         <button class="nav-btn active" data-tab="dashboard" type="button">
           <span class="nav-icon" aria-hidden="true">◈</span>
-          <span>Dashboard</span>
+          <span data-i18n="nav_dashboard">Dashboard</span>
         </button>
         <button class="nav-btn" data-tab="settings" type="button">
           <span class="nav-icon" aria-hidden="true">⚙</span>
-          <span>Einstellungen</span>
+          <span data-i18n="nav_settings">Settings</span>
         </button>
         <button class="nav-btn" data-tab="guides" type="button">
           <span class="nav-icon" aria-hidden="true">☰</span>
-          <span>Guides</span>
+          <span data-i18n="nav_guides">Guides</span>
           <span class="nav-count" id="guides-count">0/13</span>
         </button>
       </nav>
@@ -37,17 +37,25 @@
         <div class="mini-status">
           <div class="mini-row">
             <span class="dot" id="sidebar-game-dot"></span>
-            <span id="sidebar-game-text">Warte auf Spiel</span>
+            <span id="sidebar-game-text">Waiting for game</span>
           </div>
           <div class="mini-row">
             <span class="dot" id="sidebar-discord-dot"></span>
-            <span id="sidebar-discord-text">Discord: Aus</span>
+            <span id="sidebar-discord-text">Discord: Off</span>
           </div>
         </div>
-        <button class="btn btn-ghost btn-quit" id="btn-quit" type="button" title="Beendet die App vollständig und entfernt den Discord-Status">
-          Beenden
+
+        <div class="lang-switcher" id="lang-switcher" role="group" aria-label="Select language">
+          <button class="lang-btn" data-lang="en" type="button" title="English">EN</button>
+          <button class="lang-btn" data-lang="de" type="button" title="Deutsch">DE</button>
+          <button class="lang-btn" data-lang="es" type="button" title="Español">ES</button>
+          <button class="lang-btn" data-lang="pt" type="button" title="Português">PT</button>
+        </div>
+
+        <button class="btn btn-ghost btn-quit" id="btn-quit" type="button" data-i18n="btn_quit" data-i18n-title="btn_quit_title">
+          Quit
         </button>
-        <div class="sidebar-credit">Entwickelt von <strong>Sharkey</strong></div>
+        <div class="sidebar-credit"><span data-i18n="sidebar_credit_prefix">Developed by </span><strong>Sharkey</strong></div>
       </div>
     </aside>
 
@@ -56,10 +64,10 @@
       <section class="view active" id="view-dashboard">
         <header class="view-header">
           <div>
-            <h1>Dashboard</h1>
-            <p class="subtitle">Live-Status für PranexWorld DW3 Online und Discord Rich Presence.</p>
+            <h1 data-i18n="dash_title">Dashboard</h1>
+            <p class="subtitle" data-i18n="dash_subtitle">Live status for PranexWorld DW3 Online and Discord Rich Presence.</p>
           </div>
-          <label class="master-toggle" title="Discord Rich Presence aktivieren oder pausieren">
+          <label class="master-toggle" data-i18n-title="dash_master_title">
             <span class="master-toggle-label">Discord Rich Presence</span>
             <input type="checkbox" id="dash-discord-enabled">
             <span class="switch"></span>
@@ -72,12 +80,12 @@
           <!-- Discord Preview Card -->
           <article class="card">
             <div class="card-header">
-              <h2>Discord-Vorschau</h2>
-              <span class="badge" id="preview-badge">Vorschau</span>
+              <h2 data-i18n="dash_preview_heading">Discord Preview</h2>
+              <span class="badge" id="preview-badge">Sample Preview</span>
             </div>
 
             <div class="discord-card">
-              <div class="discord-card-top">SPIELT</div>
+              <div class="discord-card-top" data-i18n="dash_playing">PLAYING</div>
               <div class="discord-card-body">
                 <div class="discord-art-wrap" id="preview-art-wrap">
                   <img src="discord-logo.png" alt="" class="discord-art" id="preview-art">
@@ -86,20 +94,20 @@
                   <div class="discord-title" id="preview-title">PranexWorld DW3 Online</div>
                   <div class="discord-line" id="preview-details">Central Sector — Central Park</div>
                   <div class="discord-line muted" id="preview-state">In a Party (2)</div>
-                  <div class="discord-timer" id="preview-timer">14:27 vergangen</div>
+                  <div class="discord-timer" id="preview-timer">14:27 elapsed</div>
                 </div>
               </div>
               <div class="discord-buttons hidden" id="preview-buttons"></div>
             </div>
 
             <div class="quick-toggles">
-              <div class="quick-toggles-label">Schnellschalter</div>
+              <div class="quick-toggles-label" data-i18n="dash_quick_label">Quick toggles</div>
               <div class="chip-row">
-                <button class="toggle-chip" data-quick="show_location" type="button">Standort</button>
-                <button class="toggle-chip" data-quick="show_battle" type="button">Kampf</button>
-                <button class="toggle-chip" data-quick="show_party" type="button">Party &amp; Co-op</button>
-                <button class="toggle-chip" data-quick="show_team" type="button">Team</button>
-                <button class="toggle-chip" data-quick="show_elapsed" type="button">Spielzeit</button>
+                <button class="toggle-chip" data-quick="show_location" data-i18n="chip_location" type="button">Location</button>
+                <button class="toggle-chip" data-quick="show_battle" data-i18n="chip_battle" type="button">Battle</button>
+                <button class="toggle-chip" data-quick="show_party" data-i18n="chip_party" type="button">Party &amp; Co-op</button>
+                <button class="toggle-chip" data-quick="show_team" data-i18n="chip_team" type="button">Team</button>
+                <button class="toggle-chip" data-quick="show_elapsed" data-i18n="chip_elapsed" type="button">Elapsed time</button>
               </div>
             </div>
           </article>
@@ -107,33 +115,33 @@
           <!-- Live Game & Connection Status -->
           <article class="card">
             <div class="card-header">
-              <h2>Aktueller Status</h2>
-              <button class="btn btn-sm btn-secondary" id="dash-test-discord" type="button">Discord testen</button>
+              <h2 data-i18n="dash_status_heading">Current Status</h2>
+              <button class="btn btn-sm btn-secondary" id="dash-test-discord" data-i18n="btn_test_discord" type="button">Test Discord</button>
             </div>
 
             <div class="status-list">
               <div class="status-item">
-                <span class="status-key">Spielclient</span>
-                <span class="status-val" id="status-game">Warte auf PranexWorld-DW3.exe</span>
+                <span class="status-key" data-i18n="status_game_key">Game client</span>
+                <span class="status-val" id="status-game">Waiting for PranexWorld-DW3.exe</span>
               </div>
               <div class="status-item">
-                <span class="status-key">Discord</span>
-                <span class="status-val" id="status-discord">Ausgeschaltet</span>
+                <span class="status-key" data-i18n="status_discord_key">Discord</span>
+                <span class="status-val" id="status-discord">Disabled</span>
               </div>
               <div class="status-item">
-                <span class="status-key">Standort</span>
+                <span class="status-key" data-i18n="status_location_key">Location</span>
                 <span class="status-val" id="status-location">—</span>
               </div>
               <div class="status-item">
-                <span class="status-key">Kampf</span>
+                <span class="status-key" data-i18n="status_battle_key">Battle</span>
                 <span class="status-val" id="status-battle">—</span>
               </div>
               <div class="status-item">
-                <span class="status-key">Party</span>
+                <span class="status-key" data-i18n="status_party_key">Party</span>
                 <span class="status-val" id="status-party">—</span>
               </div>
               <div class="status-item">
-                <span class="status-key">Team</span>
+                <span class="status-key" data-i18n="status_team_key">Team</span>
                 <span class="status-val" id="status-team">—</span>
               </div>
             </div>
@@ -142,12 +150,12 @@
 
         <article class="card info-strip">
           <div>
-            <div class="info-label">Logdatei</div>
+            <div class="info-label" data-i18n="dash_log_label">Log file</div>
             <div class="info-value mono" id="dash-log-path">—</div>
           </div>
           <div class="info-strip-actions">
-            <span class="pill" id="dash-log-badge">Prüfe …</span>
-            <button class="btn btn-sm btn-ghost" id="dash-open-guides" type="button">Zu den Guides →</button>
+            <span class="pill" id="dash-log-badge">…</span>
+            <button class="btn btn-sm btn-ghost" id="dash-open-guides" data-i18n="dash_open_guides" type="button">Open Guides →</button>
           </div>
         </article>
       </section>
@@ -156,12 +164,14 @@
       <section class="view" id="view-settings">
         <header class="view-header">
           <div>
-            <h1>Einstellungen</h1>
-            <p class="subtitle">Alle Schalter greifen sofort; Textfelder werden per „Speichern“ in <code>config.toml</code> übernommen.</p>
+            <h1 data-i18n="set_title">Settings</h1>
+            <p class="subtitle">
+              <span data-i18n="set_subtitle_before">Switches apply immediately; text fields are saved to </span><code>config.toml</code><span data-i18n="set_subtitle_after"> when clicking “Save”.</span>
+            </p>
           </div>
           <div class="header-actions">
-            <button class="btn btn-secondary" id="btn-test-discord" type="button">Discord testen</button>
-            <button class="btn btn-primary" id="btn-save-settings" type="button">Speichern</button>
+            <button class="btn btn-secondary" id="btn-test-discord" data-i18n="btn_test_discord" type="button">Test Discord</button>
+            <button class="btn btn-primary" id="btn-save-settings" data-i18n="btn_save" type="button">Save</button>
           </div>
         </header>
 
@@ -169,12 +179,12 @@
 
         <div class="settings-stack">
           <article class="card">
-            <h2 class="section-title">Anzeige in Discord</h2>
+            <h2 class="section-title" data-i18n="set_sec_display">Discord Display</h2>
             <div class="toggle-grid">
               <label class="setting-toggle">
                 <div>
-                  <div class="setting-title">Discord Rich Presence aktivieren</div>
-                  <div class="setting-desc">Sendet deinen erkannten Spielstatus an die lokale Discord-Desktop-App.</div>
+                  <div class="setting-title" data-i18n="set_enabled_title">Enable Discord Rich Presence</div>
+                  <div class="setting-desc" data-i18n="set_enabled_desc">Sends your detected game status to your local Discord desktop app.</div>
                 </div>
                 <input type="checkbox" id="set-enabled">
                 <span class="switch"></span>
@@ -182,8 +192,8 @@
 
               <label class="setting-toggle">
                 <div>
-                  <div class="setting-title">Standort &amp; Karte anzeigen</div>
-                  <div class="setting-desc">Zeigt Sektor und Map während der Erkundung und in Kämpfen.</div>
+                  <div class="setting-title" data-i18n="set_loc_title">Show location &amp; map</div>
+                  <div class="setting-desc" data-i18n="set_loc_desc">Displays sector and map while exploring and during battles.</div>
                 </div>
                 <input type="checkbox" id="set-show-location">
                 <span class="switch"></span>
@@ -191,8 +201,8 @@
 
               <label class="setting-toggle">
                 <div>
-                  <div class="setting-title">Kampf &amp; Gegner anzeigen</div>
-                  <div class="setting-desc">Zeigt den aktiven Kampf und den erkannten Einzelgegner an.</div>
+                  <div class="setting-title" data-i18n="set_battle_title">Show battle &amp; opponent</div>
+                  <div class="setting-desc" data-i18n="set_battle_desc">Displays active battles and the detected single opponent.</div>
                 </div>
                 <input type="checkbox" id="set-show-battle">
                 <span class="switch"></span>
@@ -200,8 +210,8 @@
 
               <label class="setting-toggle">
                 <div>
-                  <div class="setting-title">Party &amp; Co-op anzeigen</div>
-                  <div class="setting-desc">Zeigt Party-Status, Spieleranzahl und Co-op-Kämpfe (ohne fremde Spielernamen).</div>
+                  <div class="setting-title" data-i18n="set_party_title">Show party &amp; co-op</div>
+                  <div class="setting-desc" data-i18n="set_party_desc">Displays party status, player count, and co-op battles (without other players' names).</div>
                 </div>
                 <input type="checkbox" id="set-show-party">
                 <span class="switch"></span>
@@ -209,8 +219,8 @@
 
               <label class="setting-toggle">
                 <div>
-                  <div class="setting-title">Team &amp; Level anzeigen</div>
-                  <div class="setting-desc">Optional: Zeigt dein Digimon-Team aus den Spiel-Snapshots (standardmäßig aus).</div>
+                  <div class="setting-title" data-i18n="set_team_title">Show team &amp; levels</div>
+                  <div class="setting-desc" data-i18n="set_team_desc">Optional: shows your Digimon team from game log snapshots (off by default).</div>
                 </div>
                 <input type="checkbox" id="set-show-team">
                 <span class="switch"></span>
@@ -218,8 +228,10 @@
 
               <label class="setting-toggle">
                 <div>
-                  <div class="setting-title">Spielzeit anzeigen</div>
-                  <div class="setting-desc">Übermittelt die echte Startzeit von <code>PranexWorld-DW3.exe</code>.</div>
+                  <div class="setting-title" data-i18n="set_elapsed_title">Show elapsed time</div>
+                  <div class="setting-desc">
+                    <span data-i18n="set_elapsed_desc_before">Sends the real start time of </span><code>PranexWorld-DW3.exe</code><span data-i18n="set_elapsed_desc_after">.</span>
+                  </div>
                 </div>
                 <input type="checkbox" id="set-show-elapsed">
                 <span class="switch"></span>
@@ -228,77 +240,94 @@
           </article>
 
           <article class="card">
-            <h2 class="section-title">Titel &amp; Profil-Buttons</h2>
+            <h2 class="section-title" data-i18n="set_sec_title_buttons">Title &amp; Profile Buttons</h2>
             <div class="form-grid">
               <div class="field field-full">
-                <label for="set-activity-name">Aktivitätstitel in Discord</label>
+                <label for="set-activity-name" data-i18n="set_activity_label">Activity title in Discord</label>
                 <div class="input-row">
                   <input type="text" id="set-activity-name" maxlength="128" placeholder="PranexWorld DW3 Online">
                   <label class="inline-check">
                     <input type="checkbox" id="set-use-portal-name">
-                    <span>Portal-App-Name nutzen</span>
+                    <span data-i18n="set_use_portal_name">Use Portal app name</span>
                   </label>
                 </div>
-                <div class="field-hint">Leer lassen für den Standard <code>PranexWorld DW3 Online</code> (2–128 Zeichen).</div>
+                <div class="field-hint">
+                  <span data-i18n="set_activity_hint_before">Leave empty for the default </span><code>PranexWorld DW3 Online</code><span data-i18n="set_activity_hint_after"> (2–128 characters).</span>
+                </div>
               </div>
 
               <div class="field">
-                <label for="set-website-url">Website-Button (optional, HTTPS)</label>
+                <label for="set-website-url" data-i18n="set_website_label">Website button (optional, HTTPS)</label>
                 <input type="url" id="set-website-url" maxlength="512" placeholder="https://pranexworld.com/en/">
               </div>
 
               <div class="field">
-                <label for="set-discord-url">Discord-Button (optional, HTTPS)</label>
+                <label for="set-discord-url" data-i18n="set_discord_label">Discord button (optional, HTTPS)</label>
                 <input type="url" id="set-discord-url" maxlength="512" placeholder="https://discord.gg/...">
               </div>
             </div>
           </article>
 
           <article class="card">
-            <h2 class="section-title">Erweitert &amp; Dateien</h2>
+            <h2 class="section-title" data-i18n="set_sec_advanced">Advanced &amp; Files</h2>
             <div class="form-grid">
               <div class="field">
-                <label for="set-application-id">Discord Application ID</label>
+                <label for="set-language" data-i18n="set_language_label">Language</label>
+                <select id="set-language">
+                  <option value="auto" data-i18n="set_language_auto">Automatic (Windows)</option>
+                  <option value="en">English</option>
+                  <option value="de">Deutsch</option>
+                  <option value="es">Español</option>
+                  <option value="pt">Português</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="set-application-id" data-i18n="set_appid_label">Discord Application ID</label>
                 <div class="input-row">
                   <input type="text" id="set-application-id" maxlength="20" placeholder="1584139893821673604">
-                  <button class="btn btn-sm btn-secondary" id="btn-default-appid" type="button">Standard</button>
+                  <button class="btn btn-sm btn-secondary" id="btn-default-appid" data-i18n="btn_default" type="button">Default</button>
                 </div>
               </div>
 
               <div class="field">
-                <label for="set-large-image-mode">Hauptlogo (<code>large_image</code>)</label>
+                <label for="set-large-image-mode">
+                  <span data-i18n="set_large_mode_label_before">Main image (</span><code>large_image</code><span data-i18n="set_large_mode_label_after">)</span>
+                </label>
                 <select id="set-large-image-mode">
-                  <option value="default">Standardlogo (presence_large)</option>
-                  <option value="none">Kein Bild senden</option>
-                  <option value="custom">Eigener Discord-Asset-Schlüssel</option>
+                  <option value="default" data-i18n="set_large_mode_default">Default logo (presence_large)</option>
+                  <option value="none" data-i18n="set_large_mode_none">Do not send an image</option>
+                  <option value="custom" data-i18n="set_large_mode_custom">Custom Discord asset key</option>
                 </select>
               </div>
 
               <div class="field hidden" id="field-large-image-key">
-                <label for="set-large-image-key">Eigener Schlüssel für Hauptlogo</label>
-                <input type="text" id="set-large-image-key" maxlength="64" placeholder="z. B. my_logo">
+                <label for="set-large-image-key" data-i18n="set_large_key_label">Custom key for main image</label>
+                <input type="text" id="set-large-image-key" maxlength="64" data-i18n-placeholder="set_large_key_placeholder" placeholder="e.g. my_logo">
               </div>
 
               <div class="field">
-                <label for="set-small-image">Kleines Zusatzsymbol (optional, Asset-Schlüssel)</label>
-                <input type="text" id="set-small-image" maxlength="64" placeholder="Leer = aus">
+                <label for="set-small-image" data-i18n="set_small_image_label">Small overlay icon (optional, asset key)</label>
+                <input type="text" id="set-small-image" maxlength="64" data-i18n-placeholder="set_small_image_placeholder" placeholder="Empty = off">
               </div>
 
               <div class="field field-full">
-                <label for="set-log-path">Eigener Pfad zur <code>Player.log</code> (optional)</label>
-                <input type="text" id="set-log-path" placeholder="Leer lassen für automatische Erkennung im Windows-Profil">
+                <label for="set-log-path">
+                  <span data-i18n="set_log_path_label_before">Custom path to </span><code>Player.log</code><span data-i18n="set_log_path_label_after"> (optional)</span>
+                </label>
+                <input type="text" id="set-log-path" data-i18n-placeholder="set_log_path_placeholder" placeholder="Leave empty for automatic detection in your Windows profile">
               </div>
             </div>
 
             <div class="file-actions">
               <div class="file-meta">
-                <span class="info-label">Konfigurationsdatei:</span>
+                <span class="info-label" data-i18n="set_config_file_label">Configuration file:</span>
                 <span class="mono" id="settings-config-path">config.toml</span>
               </div>
               <div class="btn-group">
-                <button class="btn btn-sm btn-secondary" id="btn-open-config" type="button">config.toml öffnen</button>
-                <button class="btn btn-sm btn-secondary" id="btn-reload-config" type="button">Neu laden</button>
-                <button class="btn btn-sm btn-danger-ghost" id="btn-reset-config" type="button">Standardwerte</button>
+                <button class="btn btn-sm btn-secondary" id="btn-open-config" data-i18n="btn_open_config" type="button">Open config.toml</button>
+                <button class="btn btn-sm btn-secondary" id="btn-reload-config" data-i18n="btn_reload" type="button">Reload</button>
+                <button class="btn btn-sm btn-danger-ghost" id="btn-reset-config" data-i18n="btn_reset" type="button">Reset defaults</button>
               </div>
             </div>
           </article>
@@ -309,41 +338,43 @@
       <section class="view view-guides" id="view-guides">
         <header class="view-header">
           <div>
-            <h1>Guides</h1>
-            <p class="subtitle">Nachschlagewerk zu PranexWorld DW3 Online – erweiterbar mit eigenen <code>.md</code>-Dateien.</p>
+            <h1 data-i18n="guides_title">Guides</h1>
+            <p class="subtitle">
+              <span data-i18n="guides_subtitle_before">Reference guides for PranexWorld DW3 Online — extendable with your own </span><code>.md</code><span data-i18n="guides_subtitle_after"> files.</span>
+            </p>
           </div>
           <div class="header-actions">
-            <button class="btn btn-secondary" id="btn-open-guides-dir" type="button">Guides-Ordner öffnen</button>
-            <button class="btn btn-secondary" id="btn-reload-guides" type="button">Neu laden</button>
+            <button class="btn btn-secondary" id="btn-open-guides-dir" data-i18n="btn_open_guides_dir" type="button">Open Guides folder</button>
+            <button class="btn btn-secondary" id="btn-reload-guides" data-i18n="btn_reload" type="button">Reload</button>
           </div>
         </header>
 
         <div class="guides-progress-bar">
           <div class="progress-info">
             <div class="progress-labels">
-              <span class="progress-title" id="guides-progress-text">0 / 13 erledigt</span>
+              <span class="progress-title" id="guides-progress-text">0 / 13</span>
               <span class="progress-pct" id="guides-progress-pct">0 %</span>
             </div>
             <div class="progress-track">
               <div class="progress-fill" id="guides-progress-fill"></div>
             </div>
           </div>
-          <div class="status-filter" id="guides-status-filter" role="group" aria-label="Statusfilter">
-            <button class="filter-btn active" data-filter="all" type="button">Alle</button>
-            <button class="filter-btn" data-filter="open" type="button">Offen</button>
-            <button class="filter-btn" data-filter="done" type="button">Erledigt</button>
+          <div class="status-filter" id="guides-status-filter" role="group" aria-label="Status filter">
+            <button class="filter-btn active" data-filter="all" data-i18n="guides_filter_all" type="button">All</button>
+            <button class="filter-btn" data-filter="open" data-i18n="guides_filter_open" type="button">Open</button>
+            <button class="filter-btn" data-filter="done" data-i18n="guides_filter_done" type="button">Done</button>
           </div>
         </div>
 
         <div class="guides-toolbar">
-          <input type="search" id="guides-search" class="search-input" placeholder="Guides durchsuchen (Titel, Kategorie oder Text) …">
+          <input type="search" id="guides-search" class="search-input" data-i18n-placeholder="guides_search_placeholder" placeholder="Search guides (title, category, or text)…">
           <div class="category-pills" id="guides-categories"></div>
         </div>
 
         <div class="guides-split">
           <div class="guides-list" id="guides-list"></div>
           <article class="card guide-reader" id="guide-reader">
-            <div class="guide-empty">Wähle links einen Guide aus.</div>
+            <div class="guide-empty" data-i18n="guides_select_hint">Select a guide on the left.</div>
           </article>
         </div>
       </section>

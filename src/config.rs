@@ -7,6 +7,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{self, Language};
+
 const CONFIG_FILE: &str = "config.toml";
 const APP_DATA_DIR: &str = "PranexPresence";
 pub const DEFAULT_APPLICATION_ID: &str = "1584139893821673604";
@@ -17,6 +19,7 @@ const DEFAULT_LARGE_IMAGE: &str = "presence_large";
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub debug: bool,
+    pub language: Option<Language>,
     pub log_path: Option<PathBuf>,
     pub discord: DiscordConfig,
 }
@@ -84,7 +87,7 @@ impl DiscordConfig {
         self.small_image.as_deref().filter(|key| !key.is_empty())
     }
 
-    fn validate(&self) -> io::Result<()> {
+    fn validate(&self, lang: Language) -> io::Result<()> {
         let id = &self.application_id;
         if !(17..=20).contains(&id.len())
             || id.starts_with('0')
@@ -93,7 +96,7 @@ impl DiscordConfig {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "discord.application_id muss eine gültige Discord-ID in Anführungszeichen sein.",
+                i18n::err_app_id(lang),
             ));
         }
         if let Some(name) = self.activity_name.as_deref().filter(|s| !s.is_empty())
@@ -103,7 +106,7 @@ impl DiscordConfig {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "discord.activity_name muss 2–128 Zeichen lang sein und darf keine Steuerzeichen enthalten.",
+                i18n::err_activity_name(lang),
             ));
         }
         for key in [self.large_image_key(), self.small_image_key()]
@@ -117,7 +120,7 @@ impl DiscordConfig {
             {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "Für Discord-Bilder bitte Asset-Schlüssel mit 1–64 Buchstaben, Ziffern, _ oder - angeben.",
+                    i18n::err_asset_key(lang),
                 ));
             }
         }
@@ -139,7 +142,7 @@ impl DiscordConfig {
             {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "Discord-Buttons benötigen eine öffentliche HTTPS-Adresse mit bis zu 512 Zeichen.",
+                    i18n::err_button_url(lang),
                 ));
             }
         }
@@ -182,7 +185,12 @@ impl Config {
         }
     }
 
+    pub fn effective_language(&self) -> Language {
+        self.language.unwrap_or_else(Language::detect_system)
+    }
+
     pub fn validate(&self) -> io::Result<()> {
+        let lang = self.effective_language();
         if self
             .log_path
             .as_ref()
@@ -190,10 +198,10 @@ impl Config {
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "log_path darf nicht leer sein.",
+                i18n::err_log_path_empty(lang),
             ));
         }
-        self.discord.validate()
+        self.discord.validate(lang)
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -214,6 +222,9 @@ impl Config {
     pub fn to_toml(&self) -> String {
         let mut out = String::from("# PranexPresence configuration.\n");
         let _ = writeln!(out, "debug = {}", self.debug);
+        if let Some(language) = self.language {
+            let _ = writeln!(out, "language = {}", toml_string(language.code()));
+        }
         if let Some(path) = &self.log_path {
             let _ = writeln!(out, "log_path = {}", toml_path(&path.to_string_lossy()));
         }
@@ -259,9 +270,7 @@ impl Config {
                 });
                 io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!(
-                        "config.toml, Zeile {line}: Bitte mit config.example.toml vergleichen."
-                    ),
+                    i18n::err_config_line(Language::detect_system(), line),
                 )
             })?;
         config.validate()?;
@@ -464,6 +473,7 @@ mod tests {
         let path = temp.path().join("config.toml");
         let original = Config {
             debug: true,
+            language: Some(Language::Es),
             log_path: Some(PathBuf::from(r"D:\Games\Pranex's Folder\Player.log")),
             discord: DiscordConfig {
                 enabled: true,

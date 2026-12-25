@@ -36,7 +36,7 @@ function splitTableRow(line) {
   return trimmed.split("|").map((cell) => cell.trim());
 }
 
-export function renderMarkdown(source) {
+export function renderMarkdown(source, callouts = { tip: "Tip", warning: "Warning", note: "Info" }) {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
   const html = [];
   let i = 0;
@@ -95,13 +95,13 @@ export function renderMarkdown(source) {
         quoteLines.shift();
         if (kind === "TIP") {
           cls = "callout-tip";
-          label = "Tipp";
+          label = callouts.tip || "Tip";
         } else if (kind === "WARNING") {
           cls = "callout-warning";
-          label = "Hinweis";
+          label = callouts.warning || "Warning";
         } else {
           cls = "callout-note";
-          label = "Info";
+          label = callouts.note || "Info";
         }
       }
       const labelHtml = label ? `<div class="callout-label">${label}</div>` : "";

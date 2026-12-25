@@ -18,6 +18,7 @@ use crate::config::{Config, DEFAULT_ACTIVITY_NAME, DEFAULT_APPLICATION_ID};
 use crate::discord::{self, ConnectionStatus, Discord, Preview};
 use crate::game;
 use crate::guides::{self, Guide};
+use crate::i18n::{self, Language};
 use crate::monitor::Monitor;
 use crate::state::{Battle, GameState};
 
@@ -28,6 +29,7 @@ const MENU_QUIT: &str = "quit";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct AppStatus {
+    pub language: Language,
     pub game_running: bool,
     pub waiting_for_log: bool,
     pub location: Option<String>,
@@ -47,22 +49,23 @@ pub struct AppStatus {
 
 impl AppStatus {
     fn tooltip(&self) -> String {
+        let lang = self.language;
         let detail = if !self.discord_enabled {
             if let Some(activity) = self.activity_summary() {
-                format!("{activity} (Discord aus)")
+                i18n::tooltip_with_discord_off(lang, &activity)
             } else if self.game_running {
-                "Spiel aktiv (Discord aus)".into()
+                i18n::tooltip_game_active_discord_off(lang).into()
             } else {
-                "Discord aus".into()
+                i18n::tooltip_discord_off(lang).into()
             }
         } else if !self.game_running {
-            "Warte auf Spiel".into()
+            i18n::tooltip_waiting_for_game(lang).into()
         } else if self.discord_state == "reconnecting" {
-            "Discord nicht erreichbar".into()
+            i18n::tooltip_discord_unreachable(lang).into()
         } else if let Some(activity) = self.activity_summary() {
             activity
         } else {
-            "Spiel aktiv".into()
+            i18n::tooltip_game_active(lang).into()
         };
         truncate_chars(&format!("PranexPresence — {detail}"), 127)
     }
@@ -119,7 +122,9 @@ impl Shared {
 struct ManagedApp {
     shared: Arc<(Mutex<Shared>, Condvar)>,
     worker: Mutex<Option<JoinHandle<()>>>,
+    tray_show_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     tray_discord_toggle: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    tray_quit_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     allow_exit: AtomicBool,
 }
 
@@ -128,22 +133,33 @@ impl ManagedApp {
         self.shared
             .0
             .lock()
-            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())
+            .map_err(|_| i18n::err_internal_state(Language::detect_system()).to_owned())
     }
 
     fn snapshot(&self) -> Result<AppStateResponse, String> {
         Ok(self.lock_shared()?.response())
     }
 
-    fn sync_tray_toggle(&self, enabled: bool) {
+    fn sync_tray(&self, enabled: bool, lang: Language) {
         if let Ok(guard) = self.tray_discord_toggle.lock()
             && let Some(item) = guard.as_ref()
         {
             let _ = item.set_checked(enabled);
         }
+        if let Ok(guard) = self.tray_show_item.lock()
+            && let Some(item) = guard.as_ref()
+        {
+            let _ = item.set_text(i18n::tray_open(lang));
+        }
+        if let Ok(guard) = self.tray_quit_item.lock()
+            && let Some(item) = guard.as_ref()
+        {
+            let _ = item.set_text(i18n::tray_quit(lang));
+        }
     }
 
     fn commit_config(&self, config: Config, app: &AppHandle) -> Result<AppStateResponse, String> {
+        let lang = config.effective_language();
         let response = {
             let mut guard = self.lock_shared()?;
             guard.config = config;
@@ -159,12 +175,13 @@ impl ManagedApp {
                     None,
                 );
             } else {
+                guard.status.language = lang;
                 guard.status.discord_enabled = guard.config.discord.enabled;
             }
             guard.response()
         };
 
-        self.sync_tray_toggle(response.config.discord.enabled);
+        self.sync_tray(response.config.discord.enabled, lang);
         self.shared.1.notify_all();
         update_tray_tooltip(app, &response.status);
         let _ = app.emit("state-updated", &response);
@@ -172,14 +189,12 @@ impl ManagedApp {
     }
 
     fn apply_config(&self, config: Config, app: &AppHandle) -> Result<AppStateResponse, String> {
+        let lang = config.effective_language();
         config.validate().map_err(|error| error.to_string())?;
         let path = self.lock_shared()?.config_path.clone();
-        config.save(&path).map_err(|error| {
-            format!(
-                "{} konnte nicht gespeichert werden: {error}",
-                path.display()
-            )
-        })?;
+        config
+            .save(&path)
+            .map_err(|error| i18n::err_save_config(lang, &path.display().to_string(), &error))?;
         self.commit_config(config, app)
     }
 
@@ -202,24 +217,24 @@ impl ManagedApp {
     }
 }
 
-fn summarize_battle(battle: &Battle) -> Option<String> {
+fn summarize_battle(battle: &Battle, lang: Language) -> Option<String> {
     match battle {
         Battle::Active {
             enemy: Some(enemy),
             coop: Some(_),
-        } => Some(format!("Co-op-Kampf gegen {enemy}")),
+        } => Some(i18n::battle_coop_enemy(lang, enemy)),
         Battle::Active {
             enemy: None,
             coop: Some(players),
-        } => Some(format!("Im Co-op-Kampf ({players} Spieler)")),
+        } => Some(i18n::battle_coop_count(lang, *players)),
         Battle::Active {
             enemy: Some(enemy),
             coop: None,
-        } => Some(format!("Kampf gegen {enemy}")),
+        } => Some(i18n::battle_enemy(lang, enemy)),
         Battle::Active {
             enemy: None,
             coop: None,
-        } => Some("Im Kampf".into()),
+        } => Some(i18n::battle_active(lang).into()),
         _ => None,
     }
 }
@@ -233,6 +248,7 @@ fn build_status(
     discord_conn: &ConnectionStatus,
     error: Option<String>,
 ) -> AppStatus {
+    let language = config.effective_language();
     let game_running = started.is_some();
     let log_path_buf = config.log_path().ok();
     let log_exists = log_path_buf.as_deref().is_some_and(Path::is_file);
@@ -241,23 +257,27 @@ fn build_status(
         .unwrap_or_default();
 
     let location = state.location.as_ref().map(ToString::to_string);
-    let battle = summarize_battle(&state.battle);
+    let battle = summarize_battle(&state.battle, language);
     let party = state.party.map(|p| match p.size {
-        Some(size) => format!("Party ({size} Spieler)"),
-        None => "In einer Party".into(),
+        Some(size) => i18n::party_size(language, size),
+        None => i18n::party_active(language).into(),
     });
     let team = state.team.iter().map(ToString::to_string).collect();
 
     let (discord_state, discord_message) = if !config.discord.enabled {
-        ("disabled".into(), "Ausgeschaltet".into())
+        ("disabled".into(), i18n::discord_disabled(language).into())
     } else {
         match discord_conn {
-            ConnectionStatus::Idle if game_running => ("idle".into(), "Verbinde …".into()),
-            ConnectionStatus::Idle => ("idle".into(), "Bereit (warte auf Spiel)".into()),
-            ConnectionStatus::Connected => ("connected".into(), "Verbunden".into()),
+            ConnectionStatus::Idle if game_running => {
+                ("idle".into(), i18n::discord_connecting(language).into())
+            }
+            ConnectionStatus::Idle => ("idle".into(), i18n::discord_ready(language).into()),
+            ConnectionStatus::Connected => {
+                ("connected".into(), i18n::discord_connected(language).into())
+            }
             ConnectionStatus::Reconnecting(reason) => (
                 "reconnecting".into(),
-                format!("Neuversuch alle 10 s ({reason})"),
+                i18n::discord_reconnecting(language, reason),
             ),
         }
     };
@@ -270,6 +290,7 @@ fn build_status(
     };
 
     AppStatus {
+        language,
         game_running,
         waiting_for_log,
         location,
@@ -346,10 +367,14 @@ fn worker_loop(shared: Arc<(Mutex<Shared>, Condvar)>, app: AppHandle) {
             )
         };
 
+        let lang = config.effective_language();
         if config.discord.enabled {
             match &mut discord_client {
-                Some(client) => client.set_config(config.discord.clone()),
-                None => discord_client = Some(Discord::new_quiet(config.discord.clone())),
+                Some(client) => {
+                    client.set_language(lang);
+                    client.set_config(config.discord.clone());
+                }
+                None => discord_client = Some(Discord::new_quiet(config.discord.clone(), lang)),
             }
         } else if let Some(mut client) = discord_client.take() {
             client.clear();
@@ -454,16 +479,26 @@ fn reset_config(
 
 #[tauri::command]
 fn test_discord(managed: tauri::State<'_, ManagedApp>) -> Result<String, String> {
-    let discord_cfg = managed.lock_shared()?.config.discord.clone();
-    discord::check_silent(&discord_cfg).map_err(|error| error.to_string())
+    let (discord_cfg, lang) = {
+        let guard = managed.lock_shared()?;
+        (
+            guard.config.discord.clone(),
+            guard.config.effective_language(),
+        )
+    };
+    discord::check_silent(&discord_cfg, lang).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 fn list_guides(managed: tauri::State<'_, ManagedApp>) -> Result<Vec<Guide>, String> {
-    let config_path = managed.lock_shared()?.config_path.clone();
+    let (config_path, lang) = {
+        let guard = managed.lock_shared()?;
+        (guard.config_path.clone(), guard.config.effective_language())
+    };
     Ok(guides::load_all(
         &guides::external_dir(&config_path),
         &guides::progress_path(&config_path),
+        lang,
     ))
 }
 
@@ -473,51 +508,61 @@ fn set_guide_completed(
     completed: bool,
     managed: tauri::State<'_, ManagedApp>,
 ) -> Result<Vec<Guide>, String> {
-    let config_path = managed.lock_shared()?.config_path.clone();
+    let (config_path, lang) = {
+        let guard = managed.lock_shared()?;
+        (guard.config_path.clone(), guard.config.effective_language())
+    };
     let external = guides::external_dir(&config_path);
     let progress = guides::progress_path(&config_path);
     guides::set_completed(&progress, &id, completed)
-        .map_err(|error| format!("Fortschritt konnte nicht gespeichert werden: {error}"))?;
-    Ok(guides::load_all(&external, &progress))
+        .map_err(|error| i18n::err_save_progress(lang, &error))?;
+    Ok(guides::load_all(&external, &progress, lang))
 }
 
 #[tauri::command]
 fn open_config_file(managed: tauri::State<'_, ManagedApp>) -> Result<(), String> {
-    let (config, path) = {
+    let (config, path, lang) = {
         let guard = managed.lock_shared()?;
-        (guard.config.clone(), guard.config_path.clone())
+        (
+            guard.config.clone(),
+            guard.config_path.clone(),
+            guard.config.effective_language(),
+        )
     };
     if !path.exists() {
         config
             .save(&path)
-            .map_err(|error| format!("{} konnte nicht erstellt werden: {error}", path.display()))?;
+            .map_err(|error| i18n::err_create_config(lang, &path.display().to_string(), &error))?;
     }
-    shell_open_file(&path)
+    shell_open_file(&path, lang)
 }
 
 #[tauri::command]
 fn open_guides_dir(managed: tauri::State<'_, ManagedApp>) -> Result<(), String> {
-    let dir = guides::external_dir(&managed.lock_shared()?.config_path);
-    fs::create_dir_all(&dir).map_err(|error| {
-        format!(
-            "Ordner {} konnte nicht erstellt werden: {error}",
-            dir.display()
+    let (dir, lang) = {
+        let guard = managed.lock_shared()?;
+        (
+            guides::external_dir(&guard.config_path),
+            guard.config.effective_language(),
         )
-    })?;
-    shell_open_path(&dir)
+    };
+    fs::create_dir_all(&dir)
+        .map_err(|error| i18n::err_create_dir(lang, &dir.display().to_string(), &error))?;
+    shell_open_path(&dir, lang)
 }
 
 #[tauri::command]
-fn open_external_url(url: String) -> Result<(), String> {
+fn open_external_url(url: String, managed: tauri::State<'_, ManagedApp>) -> Result<(), String> {
+    let lang = managed.lock_shared()?.config.effective_language();
     if !url.starts_with("https://")
         || url.len() > 512
         || url
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
     {
-        return Err("Es werden ausschließlich gültige HTTPS-Links geöffnet.".into());
+        return Err(i18n::err_https_only(lang).into());
     }
-    shell_open_url(&url)
+    shell_open_url(&url, lang)
 }
 
 #[tauri::command]
@@ -549,7 +594,9 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
     let managed = ManagedApp {
         shared: Arc::clone(&shared),
         worker: Mutex::new(None),
+        tray_show_item: Mutex::new(None),
         tray_discord_toggle: Mutex::new(None),
+        tray_quit_item: Mutex::new(None),
         allow_exit: AtomicBool::new(false),
     };
 
@@ -558,22 +605,21 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
         .setup(move |app| {
             let handle = app.handle();
             let managed = app.state::<ManagedApp>();
-            let (discord_enabled, initial_tooltip) = {
+            let (discord_enabled, lang, initial_tooltip) = {
                 let guard = managed
                     .shared
                     .0
                     .lock()
-                    .map_err(|_| io::Error::other("Interner Zustand blockiert."))?;
-                (guard.config.discord.enabled, guard.status.tooltip())
+                    .map_err(|_| io::Error::other("Internal state locked."))?;
+                (
+                    guard.config.discord.enabled,
+                    guard.config.effective_language(),
+                    guard.status.tooltip(),
+                )
             };
 
-            let show_item = MenuItem::with_id(
-                handle,
-                MENU_SHOW,
-                "PranexPresence öffnen",
-                true,
-                None::<&str>,
-            )?;
+            let show_item =
+                MenuItem::with_id(handle, MENU_SHOW, i18n::tray_open(lang), true, None::<&str>)?;
             let toggle_discord = CheckMenuItem::with_id(
                 handle,
                 MENU_TOGGLE_DISCORD,
@@ -582,10 +628,17 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
                 discord_enabled,
                 None::<&str>,
             )?;
-            let quit_item = MenuItem::with_id(handle, MENU_QUIT, "Beenden", true, None::<&str>)?;
+            let quit_item =
+                MenuItem::with_id(handle, MENU_QUIT, i18n::tray_quit(lang), true, None::<&str>)?;
 
-            if let Ok(mut slot) = app.state::<ManagedApp>().tray_discord_toggle.lock() {
+            if let Ok(mut slot) = managed.tray_show_item.lock() {
+                *slot = Some(show_item.clone());
+            }
+            if let Ok(mut slot) = managed.tray_discord_toggle.lock() {
                 *slot = Some(toggle_discord.clone());
+            }
+            if let Ok(mut slot) = managed.tray_quit_item.lock() {
+                *slot = Some(quit_item.clone());
             }
 
             let menu = MenuBuilder::new(handle)
@@ -746,7 +799,7 @@ fn message_box(message: &str, is_error: bool) {
 }
 
 #[cfg(windows)]
-fn shell_open_file(path: &Path) -> Result<(), String> {
+fn shell_open_file(path: &Path, lang: Language) -> Result<(), String> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -783,25 +836,22 @@ fn shell_open_file(path: &Path) -> Result<(), String> {
     if (fallback as isize) > 32 {
         Ok(())
     } else {
-        Err(format!(
-            "{} konnte nicht automatisch geöffnet werden.",
-            path.display()
-        ))
+        Err(i18n::err_open_file(lang, &path.display().to_string()))
     }
 }
 
 #[cfg(windows)]
-fn shell_open_path(path: &Path) -> Result<(), String> {
-    shell_open_raw(&path.to_string_lossy())
+fn shell_open_path(path: &Path, lang: Language) -> Result<(), String> {
+    shell_open_raw(&path.to_string_lossy(), lang)
 }
 
 #[cfg(windows)]
-fn shell_open_url(url: &str) -> Result<(), String> {
-    shell_open_raw(url)
+fn shell_open_url(url: &str, lang: Language) -> Result<(), String> {
+    shell_open_raw(url, lang)
 }
 
 #[cfg(windows)]
-fn shell_open_raw(target_str: &str) -> Result<(), String> {
+fn shell_open_raw(target_str: &str, lang: Language) -> Result<(), String> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -822,23 +872,23 @@ fn shell_open_raw(target_str: &str) -> Result<(), String> {
     if (result as isize) > 32 {
         Ok(())
     } else {
-        Err(format!("{target_str} konnte nicht geöffnet werden."))
+        Err(i18n::err_open_target(lang, target_str))
     }
 }
 
 #[cfg(not(windows))]
-fn shell_open_file(_path: &Path) -> Result<(), String> {
-    Err("Dateien öffnen benötigt Windows.".into())
+fn shell_open_file(_path: &Path, _lang: Language) -> Result<(), String> {
+    Err("Opening files requires Windows.".into())
 }
 
 #[cfg(not(windows))]
-fn shell_open_path(_path: &Path) -> Result<(), String> {
-    Err("Ordner öffnen benötigt Windows.".into())
+fn shell_open_path(_path: &Path, _lang: Language) -> Result<(), String> {
+    Err("Opening folders requires Windows.".into())
 }
 
 #[cfg(not(windows))]
-fn shell_open_url(_url: &str) -> Result<(), String> {
-    Err("Links öffnen benötigt Windows.".into())
+fn shell_open_url(_url: &str, _lang: Language) -> Result<(), String> {
+    Err("Opening links requires Windows.".into())
 }
 
 #[cfg(test)]
@@ -850,7 +900,10 @@ mod tests {
 
     #[test]
     fn app_status_formats_tooltip_and_preview() {
-        let config = Config::default();
+        let config = Config {
+            language: Some(Language::De),
+            ..Config::default()
+        };
         let path = PathBuf::from("config.toml");
         let idle = build_status(
             &config,
@@ -862,6 +915,7 @@ mod tests {
             None,
         );
         assert!(!idle.preview_is_live);
+        assert_eq!(idle.language, Language::De);
         assert_eq!(idle.preview.title, "PranexWorld DW3 Online");
         assert!(idle.preview.show_elapsed);
         assert_eq!(idle.preview.started_unix, None);
@@ -903,6 +957,24 @@ mod tests {
         assert_eq!(
             live.tooltip(),
             "PranexPresence — Co-op-Kampf gegen Tapirmon"
+        );
+
+        let en_cfg = Config {
+            language: Some(Language::En),
+            ..live_cfg
+        };
+        let live_en = build_status(
+            &en_cfg,
+            &path,
+            Some(UNIX_EPOCH + Duration::from_secs(1700000000)),
+            false,
+            &state,
+            &ConnectionStatus::Connected,
+            None,
+        );
+        assert_eq!(
+            live_en.tooltip(),
+            "PranexPresence — Co-op battle vs. Tapirmon"
         );
     }
 }

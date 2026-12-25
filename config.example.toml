@@ -3,6 +3,10 @@
 # Show only recognized game state changes in the local console.
 debug = false
 
+# Optional UI & guides language: "en", "de", "es", or "pt".
+# Omit to auto-detect from Windows (falls back to English).
+# language = "en"
+
 # Omit this setting to find Player.log under the current Windows profile.
 # Single quotes keep backslashes literal in TOML.
 # log_path = 'D:\Games\Logs\Player.log'

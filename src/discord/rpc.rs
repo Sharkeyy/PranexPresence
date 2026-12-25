@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::i18n::{self, Language};
+
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
 const CLOSE: u32 = 2;
@@ -20,7 +22,7 @@ pub(crate) trait Pipe: Read + Write {
 }
 
 #[cfg(windows)]
-fn open_pipe() -> io::Result<File> {
+fn open_pipe(lang: Language) -> io::Result<File> {
     use std::fs::OpenOptions;
     use std::os::windows::fs::OpenOptionsExt;
     use windows_sys::Win32::Storage::FileSystem::{
@@ -38,7 +40,7 @@ fn open_pipe() -> io::Result<File> {
     }
     Err(io::Error::new(
         io::ErrorKind::NotFound,
-        "Discord-Desktop-App nicht erreichbar. Bitte Discord starten und anmelden.",
+        i18n::err_discord_not_found(lang),
     ))
 }
 
@@ -67,10 +69,10 @@ impl Pipe for File {
 }
 
 #[cfg(not(windows))]
-fn open_pipe() -> io::Result<File> {
+fn open_pipe(_lang: Language) -> io::Result<File> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "Discord IPC benötigt Windows.",
+        "Discord IPC requires Windows.",
     ))
 }
 
@@ -84,17 +86,22 @@ impl Pipe for File {
 pub(super) struct Client<P = File> {
     pipe: P,
     nonce: u64,
+    lang: Language,
 }
 
 impl Client {
-    pub fn connect(id: &str) -> io::Result<Self> {
-        Self::handshake(open_pipe()?, id)
+    pub fn connect(id: &str, lang: Language) -> io::Result<Self> {
+        Self::handshake(open_pipe(lang)?, id, lang)
     }
 }
 
 impl<P: Pipe> Client<P> {
-    pub(super) fn handshake(pipe: P, id: &str) -> io::Result<Self> {
-        let mut client = Self { pipe, nonce: 0 };
+    pub(super) fn handshake(pipe: P, id: &str, lang: Language) -> io::Result<Self> {
+        let mut client = Self {
+            pipe,
+            nonce: 0,
+            lang,
+        };
         client.send(HANDSHAKE, &json!({"v": 1, "client_id": id}))?;
         client.wait_for(None)?;
         Ok(client)
@@ -167,10 +174,10 @@ impl<P: Pipe> Client<P> {
                 .or_else(|| frame["data"]["code"].as_i64());
             return Err(io::Error::other(match (opcode, code) {
                 (CLOSE, Some(4000)) | (FRAME, Some(4007)) => {
-                    "Discord hat die Application ID abgelehnt.".to_owned()
+                    i18n::err_discord_app_rejected(self.lang).to_owned()
                 }
-                (_, Some(code)) => format!("Discord meldet RPC-Fehler {code}."),
-                (_, None) => "Discord hat die Verbindung beendet.".to_owned(),
+                (_, Some(code)) => i18n::err_discord_rpc_code(self.lang, code),
+                (_, None) => i18n::err_discord_closed(self.lang).to_owned(),
             }));
         }
         match opcode {
@@ -189,7 +196,7 @@ impl<P: Pipe> Client<P> {
             if Instant::now() >= deadline {
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "Discord antwortet nicht.",
+                    i18n::err_discord_timeout(self.lang),
                 ));
             }
             let count = self.pipe.available()?.min(buffer.len());

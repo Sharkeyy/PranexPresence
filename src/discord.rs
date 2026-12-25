@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use crate::config::DiscordConfig;
 use crate::game::Session;
+use crate::i18n::{self, Language};
 use crate::state::{Battle, GameState, Location, Member, Party};
 
 const UPDATE_INTERVAL: Duration = Duration::from_secs(5);
@@ -112,17 +113,14 @@ pub enum ConnectionStatus {
     Reconnecting(String),
 }
 
-pub fn check(config: &DiscordConfig) -> io::Result<()> {
-    println!("{} Kein Status gesetzt.", check_silent(config)?);
+pub fn check(config: &DiscordConfig, lang: Language) -> io::Result<()> {
+    println!("{}", check_silent(config, lang)?);
     Ok(())
 }
 
-pub fn check_silent(config: &DiscordConfig) -> io::Result<String> {
-    rpc::Client::connect(&config.application_id)?;
-    Ok(format!(
-        "Discord-Desktop-App erreichbar. Application ID {} wurde akzeptiert.",
-        config.application_id
-    ))
+pub fn check_silent(config: &DiscordConfig, lang: Language) -> io::Result<String> {
+    rpc::Client::connect(&config.application_id, lang)?;
+    Ok(i18n::discord_check_ok(lang, &config.application_id))
 }
 
 // Keep the Discord payload independent of debug output and raw log lines.
@@ -223,6 +221,7 @@ fn field(text: &str) -> &str {
 
 pub struct Discord<P = File> {
     config: DiscordConfig,
+    lang: Language,
     verbose: bool,
     session: Option<Session>,
     client: Option<rpc::Client<P>>,
@@ -233,23 +232,25 @@ pub struct Discord<P = File> {
 }
 
 impl Discord {
-    pub fn new(config: DiscordConfig) -> Self {
-        Self::with_config(config, true)
+    pub fn new(config: DiscordConfig, lang: Language) -> Self {
+        Self::with_config(config, lang, true)
     }
 
-    pub fn new_quiet(config: DiscordConfig) -> Self {
-        Self::with_config(config, false)
+    pub fn new_quiet(config: DiscordConfig, lang: Language) -> Self {
+        Self::with_config(config, lang, false)
     }
 
     pub fn update(&mut self, game: Option<(Session, &GameState)>) {
-        self.tick(game, Instant::now(), rpc::Client::connect);
+        let lang = self.lang;
+        self.tick(game, Instant::now(), |id| rpc::Client::connect(id, lang));
     }
 }
 
 impl<P: rpc::Pipe> Discord<P> {
-    fn with_config(config: DiscordConfig, verbose: bool) -> Self {
+    fn with_config(config: DiscordConfig, lang: Language, verbose: bool) -> Self {
         Self {
             config,
+            lang,
             verbose,
             session: None,
             client: None,
@@ -258,6 +259,10 @@ impl<P: rpc::Pipe> Discord<P> {
             retry_at: None,
             status: ConnectionStatus::Idle,
         }
+    }
+
+    pub fn set_language(&mut self, lang: Language) {
+        self.lang = lang;
     }
 
     pub fn status(&self) -> &ConnectionStatus {

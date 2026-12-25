@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { renderMarkdown } from "./markdown.js";
 
 const tauri = window.__TAURI__;
@@ -5,12 +6,13 @@ const invoke = (cmd, args = {}) => tauri.core.invoke(cmd, args);
 const listen = (event, handler) => tauri.event.listen(event, handler);
 
 const state = {
+  lang: "en",
   config: null,
   status: null,
   defaults: null,
   guides: [],
   selectedGuideId: null,
-  guideCategory: "Alle",
+  guideCategory: null,
   guideStatusFilter: "all",
   guideQuery: "",
   toastTimer: null,
@@ -19,6 +21,7 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+const tr = (key, vars) => t(state.lang, key, vars);
 
 function showToast(message, isError = false) {
   const el = $("toast");
@@ -47,7 +50,41 @@ function formatElapsed(startedUnix) {
   const m = Math.floor((diff % 3600) / 60);
   const s = diff % 60;
   const pad = (n) => String(n).padStart(2, "0");
-  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)} vergangen` : `${pad(m)}:${pad(s)} vergangen`;
+  const clock = h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  return tr("dash_elapsed", { time: clock });
+}
+
+function applyLanguage(lang) {
+  state.lang = lang || "en";
+  document.documentElement.lang = state.lang;
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    el.textContent = tr(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    el.placeholder = tr(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    el.title = tr(el.dataset.i18nTitle);
+  });
+
+  $("main-nav").setAttribute("aria-label", tr("nav_aria"));
+  $("lang-switcher").setAttribute("aria-label", tr("lang_aria"));
+  $("guides-status-filter").setAttribute("aria-label", tr("guides_filter_aria"));
+
+  if (state.defaults?.version) {
+    $("app-version").textContent = tr("brand_sub", { version: state.defaults.version });
+  }
+
+  document.querySelectorAll("#lang-switcher .lang-btn").forEach((btn) => {
+    const active = btn.dataset.lang === state.lang;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+
+  if (state.resetArmed) {
+    $("btn-reset-config").textContent = tr("btn_reset_confirm");
+  }
 }
 
 function switchTab(tab) {
@@ -69,26 +106,28 @@ function renderStatus() {
   const gameText = $("sidebar-game-text");
   if (st.game_running) {
     gameDot.className = "dot live";
-    gameText.textContent = st.waiting_for_log ? "Spiel startet …" : "Spiel aktiv";
+    gameText.textContent = st.waiting_for_log
+      ? tr("sidebar_game_starting")
+      : tr("sidebar_game_active");
   } else {
     gameDot.className = "dot";
-    gameText.textContent = "Warte auf Spiel";
+    gameText.textContent = tr("sidebar_game_waiting");
   }
 
   const dcDot = $("sidebar-discord-dot");
   const dcText = $("sidebar-discord-text");
   if (!st.discord_enabled) {
     dcDot.className = "dot";
-    dcText.textContent = "Discord: Aus";
+    dcText.textContent = tr("sidebar_discord_off");
   } else if (st.discord_state === "connected") {
     dcDot.className = "dot ok";
-    dcText.textContent = "Discord: Verbunden";
+    dcText.textContent = tr("sidebar_discord_connected");
   } else if (st.discord_state === "reconnecting") {
     dcDot.className = "dot err";
-    dcText.textContent = "Discord: Getrennt";
+    dcText.textContent = tr("sidebar_discord_disconnected");
   } else {
     dcDot.className = "dot warn";
-    dcText.textContent = "Discord: Bereit";
+    dcText.textContent = tr("sidebar_discord_ready");
   }
 
   // Master toggle & quick chips
@@ -101,7 +140,7 @@ function renderStatus() {
   // Error banner
   const errBanner = $("dash-error-banner");
   if (st.error) {
-    errBanner.textContent = `Hinweis: ${st.error}`;
+    errBanner.textContent = tr("dash_error_prefix", { error: st.error });
     errBanner.classList.remove("hidden");
   } else {
     errBanner.classList.add("hidden");
@@ -110,7 +149,7 @@ function renderStatus() {
   // Discord preview card
   const pv = st.preview;
   const badge = $("preview-badge");
-  badge.textContent = st.preview_is_live ? "Live" : "Beispiel-Vorschau";
+  badge.textContent = st.preview_is_live ? tr("dash_preview_live") : tr("dash_preview_sample");
   badge.classList.toggle("live", st.preview_is_live);
 
   $("preview-art-wrap").classList.toggle("hidden", !pv.show_large_image);
@@ -129,7 +168,7 @@ function renderStatus() {
   const elapsedText = pv.started_unix
     ? formatElapsed(pv.started_unix)
     : !st.preview_is_live && pv.show_elapsed
-      ? "14:27 vergangen"
+      ? tr("dash_elapsed", { time: "14:27" })
       : "";
   timerEl.textContent = elapsedText;
   timerEl.classList.toggle("hidden", !elapsedText);
@@ -156,9 +195,9 @@ function renderStatus() {
   // Status list
   $("status-game").textContent = st.game_running
     ? st.waiting_for_log
-      ? "Läuft (warte auf aktuelle Player.log …)"
-      : "Läuft (PranexWorld-DW3.exe)"
-    : "Warte auf PranexWorld-DW3.exe";
+      ? tr("status_game_waiting_log")
+      : tr("status_game_running")
+    : tr("status_game_waiting");
   $("status-discord").textContent = st.discord_message;
   $("status-location").textContent = st.location || "—";
   $("status-battle").textContent = st.battle || "—";
@@ -166,9 +205,9 @@ function renderStatus() {
   $("status-team").textContent = st.team.length ? st.team.join(" · ") : "—";
 
   // Paths
-  $("dash-log-path").textContent = st.log_path || "Nicht gesetzt";
+  $("dash-log-path").textContent = st.log_path || tr("dash_log_unset");
   const logBadge = $("dash-log-badge");
-  logBadge.textContent = st.log_exists ? "Player.log gefunden" : "Noch nicht vorhanden";
+  logBadge.textContent = st.log_exists ? tr("dash_log_found") : tr("dash_log_missing");
   logBadge.className = `pill ${st.log_exists ? "ok" : "warn"}`;
   $("settings-config-path").textContent = st.config_path;
 }
@@ -191,6 +230,7 @@ function populateSettingsForm() {
 
   $("set-website-url").value = cfg.discord.website_url || "";
   $("set-discord-url").value = cfg.discord.discord_url || "";
+  $("set-language").value = cfg.language || "auto";
   $("set-application-id").value = cfg.discord.application_id || "";
 
   const li = cfg.discord.large_image;
@@ -239,6 +279,9 @@ function readSettingsForm() {
   const discordUrl = $("set-discord-url").value.trim();
   cfg.discord.discord_url = discordUrl || null;
 
+  const langChoice = $("set-language").value;
+  cfg.language = langChoice === "auto" ? null : langChoice;
+
   const appId = $("set-application-id").value.trim();
   cfg.discord.application_id = appId || state.defaults?.application_id || "1584139893821673604";
 
@@ -260,22 +303,28 @@ function readSettingsForm() {
   return cfg;
 }
 
-function applyStateResponse(res) {
+function applyStateResponse(res, reloadGuidesOnLangChange = true) {
+  const prevLang = state.lang;
   state.config = res.config;
   state.status = res.status;
   if (res.defaults) {
     state.defaults = res.defaults;
   }
+  const nextLang = res.status?.language || "en";
+  applyLanguage(nextLang);
   renderStatus();
   populateSettingsForm();
+  if (reloadGuidesOnLangChange && nextLang !== prevLang && state.guides.length > 0) {
+    loadGuides(false);
+  }
 }
 
-async function applyConfig(nextConfig, toastMsg = null) {
+async function applyConfig(nextConfig, toastKey = null) {
   try {
     const res = await invoke("save_config", { config: nextConfig });
     applyStateResponse(res);
     setSettingsFeedback("");
-    if (toastMsg) showToast(toastMsg);
+    if (toastKey) showToast(tr(toastKey));
   } catch (err) {
     const msg = String(err);
     setSettingsFeedback(msg, true);
@@ -291,11 +340,18 @@ async function saveQuickToggle(field, value) {
   await applyConfig(next);
 }
 
+async function setLanguage(choice) {
+  if (!state.config) return;
+  const next = structuredClone(state.config);
+  next.language = choice === "auto" ? null : choice;
+  await applyConfig(next);
+}
+
 /* Guides */
 function filteredGuides() {
   const q = state.guideQuery.trim().toLowerCase();
   return state.guides.filter((g) => {
-    if (state.guideCategory !== "Alle" && g.category !== state.guideCategory) {
+    if (state.guideCategory !== null && g.category !== state.guideCategory) {
       return false;
     }
     if (state.guideStatusFilter === "open" && (!g.checkable || g.completed)) {
@@ -323,7 +379,7 @@ async function toggleGuideCompleted(guide) {
       completed: nextDone,
     });
     renderGuides(true);
-    showToast(nextDone ? `„${guide.title}“ als erledigt markiert.` : `„${guide.title}“ wieder offen.`);
+    showToast(tr(nextDone ? "toast_guide_done" : "toast_guide_open", { title: guide.title }));
   } catch (err) {
     showToast(String(err), true);
   }
@@ -334,21 +390,23 @@ function renderGuides(preserveScroll = false) {
   const completedAll = checkableAll.filter((g) => g.completed).length;
   $("guides-count").textContent = `${completedAll}/${checkableAll.length}`;
 
-  const cats = ["Alle", ...new Set(state.guides.map((g) => g.category))];
-  if (!cats.includes(state.guideCategory)) {
-    state.guideCategory = "Alle";
+  const categories = [...new Set(state.guides.map((g) => g.category))];
+  if (state.guideCategory !== null && !categories.includes(state.guideCategory)) {
+    state.guideCategory = null;
   }
 
   const scope =
-    state.guideCategory === "Alle"
+    state.guideCategory === null
       ? checkableAll
       : checkableAll.filter((g) => g.category === state.guideCategory);
   const scopeTotal = scope.length;
   const scopeDone = scope.filter((g) => g.completed).length;
   const pct = scopeTotal > 0 ? Math.round((scopeDone / scopeTotal) * 100) : 0;
-  const labelPrefix = state.guideCategory === "Alle" ? "Fortschritt" : state.guideCategory;
+  const labelPrefix = state.guideCategory === null ? tr("guides_progress_label") : state.guideCategory;
   $("guides-progress-text").textContent =
-    scopeTotal > 0 ? `${labelPrefix}: ${scopeDone} / ${scopeTotal} erledigt` : `${labelPrefix}: Infobereich`;
+    scopeTotal > 0
+      ? tr("guides_progress_count", { prefix: labelPrefix, done: scopeDone, total: scopeTotal })
+      : tr("guides_progress_info", { prefix: labelPrefix });
   $("guides-progress-pct").textContent = scopeTotal > 0 ? `${pct} %` : "";
   $("guides-progress-fill").style.width = `${pct}%`;
 
@@ -358,11 +416,11 @@ function renderGuides(preserveScroll = false) {
 
   const catEl = $("guides-categories");
   catEl.innerHTML = "";
-  cats.forEach((cat) => {
+  [null, ...categories].forEach((cat) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `cat-pill ${cat === state.guideCategory ? "active" : ""}`;
-    btn.textContent = cat;
+    btn.textContent = cat === null ? tr("guides_filter_all") : cat;
     btn.addEventListener("click", () => {
       state.guideCategory = cat;
       renderGuides();
@@ -382,12 +440,15 @@ function renderGuides(preserveScroll = false) {
     empty.className = "guide-empty";
     empty.textContent =
       state.guideStatusFilter === "done"
-        ? "Noch keine Guides als erledigt markiert."
+        ? tr("guides_empty_done")
         : state.guideStatusFilter === "open"
-          ? "Alle Guides in dieser Ansicht sind erledigt!"
-          : "Keine passenden Guides gefunden.";
+          ? tr("guides_empty_open")
+          : tr("guides_empty_search");
     listEl.appendChild(empty);
-    $("guide-reader").innerHTML = `<div class="guide-empty">Kein Guide ausgewählt.</div>`;
+    const readerEmpty = document.createElement("div");
+    readerEmpty.className = "guide-empty";
+    readerEmpty.textContent = tr("guides_none_selected");
+    $("guide-reader").replaceChildren(readerEmpty);
     return;
   }
 
@@ -397,20 +458,31 @@ function renderGuides(preserveScroll = false) {
     item.setAttribute("role", "button");
     item.tabIndex = 0;
 
-    const extBadge = g.source === "external" ? `<span class="guide-ext">Eigen</span>` : "";
     const content = document.createElement("div");
     content.className = "guide-item-content";
-    content.innerHTML = `
-      <div class="guide-item-meta">
-        <span class="guide-cat"></span>
-        ${extBadge}
-      </div>
-      <div class="guide-item-title"></div>
-      <div class="guide-item-summary"></div>
-    `;
-    content.querySelector(".guide-cat").textContent = g.category;
-    content.querySelector(".guide-item-title").textContent = g.title;
-    content.querySelector(".guide-item-summary").textContent = g.summary || "";
+
+    const meta = document.createElement("div");
+    meta.className = "guide-item-meta";
+    const catSpan = document.createElement("span");
+    catSpan.className = "guide-cat";
+    catSpan.textContent = g.category;
+    meta.appendChild(catSpan);
+    if (g.source === "external") {
+      const extSpan = document.createElement("span");
+      extSpan.className = "guide-ext";
+      extSpan.textContent = tr("guides_ext_badge");
+      meta.appendChild(extSpan);
+    }
+
+    const titleDiv = document.createElement("div");
+    titleDiv.className = "guide-item-title";
+    titleDiv.textContent = g.title;
+
+    const summaryDiv = document.createElement("div");
+    summaryDiv.className = "guide-item-summary";
+    summaryDiv.textContent = g.summary || "";
+
+    content.append(meta, titleDiv, summaryDiv);
     item.appendChild(content);
 
     if (g.checkable) {
@@ -418,7 +490,7 @@ function renderGuides(preserveScroll = false) {
       checkBtn.type = "button";
       checkBtn.className = `guide-check-btn ${g.completed ? "checked" : ""}`;
       checkBtn.textContent = "✓";
-      checkBtn.title = g.completed ? "Als offen markieren" : "Als erledigt markieren";
+      checkBtn.title = g.completed ? tr("guides_check_unmark") : tr("guides_check_mark");
       checkBtn.setAttribute("aria-pressed", String(g.completed));
       checkBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -458,13 +530,13 @@ function renderGuides(preserveScroll = false) {
     if (current.completed) {
       const donePill = document.createElement("span");
       donePill.className = "pill ok";
-      donePill.textContent = "Erledigt";
+      donePill.textContent = tr("guides_done_pill");
       meta.appendChild(donePill);
     }
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = `btn btn-sm ${current.completed ? "btn-done" : "btn-secondary"}`;
-    toggleBtn.textContent = current.completed ? "✓ Erledigt (zurücksetzen)" : "○ Als erledigt markieren";
+    toggleBtn.textContent = current.completed ? tr("guides_btn_done") : tr("guides_btn_mark");
     toggleBtn.addEventListener("click", () => toggleGuideCompleted(current));
     bar.appendChild(meta);
     bar.appendChild(toggleBtn);
@@ -472,7 +544,11 @@ function renderGuides(preserveScroll = false) {
   }
 
   const bodyWrap = document.createElement("div");
-  bodyWrap.innerHTML = renderMarkdown(current.body);
+  bodyWrap.innerHTML = renderMarkdown(current.body, {
+    tip: tr("callout_tip"),
+    warning: tr("callout_warning"),
+    note: tr("callout_note"),
+  });
   reader.appendChild(bodyWrap);
   reader.scrollTop = prevScroll;
 }
@@ -480,8 +556,8 @@ function renderGuides(preserveScroll = false) {
 async function loadGuides(showNotice = false) {
   try {
     state.guides = await invoke("list_guides");
-    renderGuides();
-    if (showNotice) showToast(`${state.guides.length} Guides geladen.`);
+    renderGuides(true);
+    if (showNotice) showToast(tr("toast_guides_loaded", { count: state.guides.length }));
   } catch (err) {
     showToast(String(err), true);
   }
@@ -491,7 +567,7 @@ async function runDiscordTest() {
   try {
     const msg = await invoke("test_discord");
     setSettingsFeedback(msg, false);
-    showToast("Discord-Verbindung erfolgreich getestet.");
+    showToast(tr("toast_discord_ok"));
   } catch (err) {
     const msg = String(err);
     setSettingsFeedback(msg, true);
@@ -503,6 +579,12 @@ function wireEvents() {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
+
+  document.querySelectorAll("#lang-switcher .lang-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setLanguage(btn.dataset.lang));
+  });
+
+  $("set-language").addEventListener("change", (e) => setLanguage(e.target.value));
 
   $("dash-open-guides").addEventListener("click", () => switchTab("guides"));
 
@@ -542,7 +624,7 @@ function wireEvents() {
   });
 
   $("btn-save-settings").addEventListener("click", () => {
-    applyConfig(readSettingsForm(), "Einstellungen gespeichert.");
+    applyConfig(readSettingsForm(), "toast_settings_saved");
   });
 
   $("btn-test-discord").addEventListener("click", runDiscordTest);
@@ -556,8 +638,8 @@ function wireEvents() {
     try {
       const res = await invoke("reload_config");
       applyStateResponse(res);
-      setSettingsFeedback("config.toml wurde neu geladen.", false);
-      showToast("Konfiguration neu geladen.");
+      setSettingsFeedback(tr("feedback_config_reloaded"), false);
+      showToast(tr("toast_config_reloaded"));
     } catch (err) {
       setSettingsFeedback(String(err), true);
       showToast(String(err), true);
@@ -568,22 +650,22 @@ function wireEvents() {
     const btn = $("btn-reset-config");
     if (!state.resetArmed) {
       state.resetArmed = true;
-      btn.textContent = "Wirklich zurücksetzen?";
+      btn.textContent = tr("btn_reset_confirm");
       clearTimeout(state.resetTimer);
       state.resetTimer = setTimeout(() => {
         state.resetArmed = false;
-        btn.textContent = "Standardwerte";
+        btn.textContent = tr("btn_reset");
       }, 4000);
       return;
     }
     clearTimeout(state.resetTimer);
     state.resetArmed = false;
-    btn.textContent = "Standardwerte";
+    btn.textContent = tr("btn_reset");
     try {
       const res = await invoke("reset_config");
       applyStateResponse(res);
-      setSettingsFeedback("Standardwerte wiederhergestellt.", false);
-      showToast("Auf Standardwerte zurückgesetzt.");
+      setSettingsFeedback(tr("feedback_config_reset"), false);
+      showToast(tr("toast_config_reset"));
     } catch (err) {
       showToast(String(err), true);
     }
@@ -625,16 +707,20 @@ async function init() {
   wireEvents();
   try {
     const res = await invoke("get_state");
-    applyStateResponse(res);
-    $("app-version").textContent = `v${res.defaults.version} · von Sharkey`;
+    applyStateResponse(res, false);
   } catch (err) {
-    showToast(`Fehler beim Laden: ${err}`, true);
+    showToast(tr("toast_load_error", { error: err }), true);
   }
 
   await loadGuides(false);
 
   await listen("status-updated", (event) => {
+    const prevLang = state.lang;
     state.status = event.payload;
+    if (event.payload?.language && event.payload.language !== prevLang) {
+      applyLanguage(event.payload.language);
+      loadGuides(false);
+    }
     renderStatus();
   });
 

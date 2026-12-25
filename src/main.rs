@@ -5,6 +5,7 @@ mod config;
 mod discord;
 mod game;
 mod guides;
+mod i18n;
 mod instance;
 mod monitor;
 mod parser;
@@ -172,15 +173,16 @@ fn run(launch: Launch) -> io::Result<()> {
             })?;
             println!("Wiedergabe beendet. Zustandsänderungen: {count}");
         }
-        Launch::CheckDiscord => discord::check(&Config::load()?.discord)?,
+        Launch::CheckDiscord => {
+            let config = Config::load()?;
+            discord::check(&config.discord, config.effective_language())?;
+        }
         Launch::Gui {
             force_discord,
             start_hidden,
         } => {
             let Some(_guard) = instance::acquire()? else {
-                app::show_info(
-                    "PranexPresence läuft bereits (prüfe die Taskleiste oder den Infobereich).",
-                );
+                app::show_info(i18n::err_already_running(i18n::Language::detect_system()));
                 return Ok(());
             };
             let (mut config, config_path) = Config::load_with_path()?;
@@ -210,7 +212,11 @@ fn run_console(config: Config) -> io::Result<()> {
     install_stop_handler()?;
     let path = config.log_path()?;
     let debug = config.debug;
-    let mut discord = config.discord.enabled.then(|| Discord::new(config.discord));
+    let lang = config.effective_language();
+    let mut discord = config
+        .discord
+        .enabled
+        .then(|| Discord::new(config.discord, lang));
     let mut monitor = Monitor::default();
     let mode = if discord.is_some() {
         "Discord Rich Presence"

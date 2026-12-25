@@ -37,7 +37,7 @@ fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> 
     let path = temp.path().join("Player.log");
     fs::write(&path, "[cartel] East Sector / Forest Inn\n")?;
     let peer = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default(), false);
+    let mut discord = Discord::with_config(DiscordConfig::default(), Language::De, false);
     let mut watcher = Watcher::default();
     let now = Instant::now();
     let mut poll = |seconds| -> io::Result<()> {
@@ -80,7 +80,7 @@ fn log_batch_sends_only_final_opponent_and_handles_log_loss() -> io::Result<()> 
 
 #[test]
 fn missing_discord_does_not_queue_old_events_or_reconnect_after_exit() {
-    let mut discord = Discord::<Peer>::with_config(DiscordConfig::default(), false);
+    let mut discord = Discord::<Peer>::with_config(DiscordConfig::default(), Language::De, false);
     let now = Instant::now();
     let state = exploring();
     let game = Some((SESSION, &state));
@@ -257,7 +257,7 @@ fn optional_assets_buttons_and_utf8_limits() {
 fn live_config_toggle_applies_immediately_and_tracks_connection_status() {
     let first = Peer::default();
     let second = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default(), false);
+    let mut discord = Discord::with_config(DiscordConfig::default(), Language::De, false);
     let state = exploring();
     let now = Instant::now();
     assert_eq!(*discord.status(), ConnectionStatus::Idle);
@@ -318,7 +318,7 @@ impl Peer {
 
     fn connect(&self, id: &str) -> io::Result<rpc::Client<Self>> {
         self.reply(1, json!({"cmd":"DISPATCH","evt":"READY"}));
-        rpc::Client::handshake(self.clone(), id)
+        rpc::Client::handshake(self.clone(), id, Language::De)
     }
 }
 
@@ -379,13 +379,15 @@ fn handshake_sends_only_id_and_handles_ping() -> io::Result<()> {
 fn rejected_handshakes_and_oversized_packets_are_never_accepted() {
     let peer = Peer::default();
     peer.reply(2, json!({"code":4000,"message":"private response"}));
-    let error = rpc::Client::handshake(peer.clone(), "123").err().unwrap();
+    let error = rpc::Client::handshake(peer.clone(), "123", Language::De)
+        .err()
+        .unwrap();
     assert!(error.to_string().contains("Application ID"));
     assert!(!error.to_string().contains("private"));
     peer.incoming
         .borrow_mut()
         .extend([1, 0, 0, 0, 255, 255, 255, 255]);
-    assert!(rpc::Client::handshake(peer, "123").is_err());
+    assert!(rpc::Client::handshake(peer, "123", Language::De).is_err());
 }
 
 #[test]
@@ -407,7 +409,7 @@ fn ignores_unrelated_reply_and_reports_set_activity_failure() -> io::Result<()> 
 #[test]
 fn coalesces_changes_skips_duplicates_and_clears_immediately_on_exit() {
     let peer = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default(), false);
+    let mut discord = Discord::with_config(DiscordConfig::default(), Language::De, false);
     let mut state = exploring();
     let start = Instant::now();
     let mut tick = |game: Option<&GameState>, t| {
@@ -448,7 +450,7 @@ fn coalesces_changes_skips_duplicates_and_clears_immediately_on_exit() {
 fn disconnect_while_idle_retries_and_restores_latest_snapshot() {
     let first = Peer::default();
     let second = Peer::default();
-    let mut discord = Discord::with_config(DiscordConfig::default(), false);
+    let mut discord = Discord::with_config(DiscordConfig::default(), Language::De, false);
     let mut state = exploring();
     let now = Instant::now();
     let game = Some((SESSION, &state));
