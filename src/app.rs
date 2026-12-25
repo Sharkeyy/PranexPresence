@@ -528,15 +528,40 @@ fn test_discord(managed: tauri::State<'_, ManagedApp>) -> Result<String, String>
 
 #[tauri::command]
 fn list_guides(managed: tauri::State<'_, ManagedApp>) -> Result<Vec<Guide>, String> {
-    let external = {
+    let (external, progress) = {
         let guard = managed
             .shared
             .0
             .lock()
             .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
-        guides::external_dir(&guard.config_path)
+        (
+            guides::external_dir(&guard.config_path),
+            guides::progress_path(&guard.config_path),
+        )
     };
-    Ok(guides::load_all(&external))
+    Ok(guides::load_all(&external, &progress))
+}
+
+#[tauri::command]
+fn set_guide_completed(
+    id: String,
+    completed: bool,
+    managed: tauri::State<'_, ManagedApp>,
+) -> Result<Vec<Guide>, String> {
+    let (external, progress) = {
+        let guard = managed
+            .shared
+            .0
+            .lock()
+            .map_err(|_| "Interner Zustand nicht verfügbar.".to_owned())?;
+        (
+            guides::external_dir(&guard.config_path),
+            guides::progress_path(&guard.config_path),
+        )
+    };
+    guides::set_completed(&progress, &id, completed)
+        .map_err(|error| format!("Fortschritt konnte nicht gespeichert werden: {error}"))?;
+    Ok(guides::load_all(&external, &progress))
 }
 
 #[tauri::command]
@@ -732,6 +757,7 @@ pub fn run(config: Config, config_path: PathBuf, start_hidden: bool) -> io::Resu
             reset_config,
             test_discord,
             list_guides,
+            set_guide_completed,
             open_config_file,
             open_guides_dir,
             open_external_url,

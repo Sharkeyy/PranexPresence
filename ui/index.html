@@ -29,7 +29,7 @@
         <button class="nav-btn" data-tab="guides" type="button">
           <span class="nav-icon" aria-hidden="true">☰</span>
           <span>Guides</span>
-          <span class="nav-count" id="guides-count">1</span>
+          <span class="nav-count" id="guides-count">0/13</span>
         </button>
       </nav>
 
@@ -317,6 +317,23 @@
             <button class="btn btn-secondary" id="btn-reload-guides" type="button">Neu laden</button>
           </div>
         </header>
+
+        <div class="guides-progress-bar">
+          <div class="progress-info">
+            <div class="progress-labels">
+              <span class="progress-title" id="guides-progress-text">0 / 13 erledigt</span>
+              <span class="progress-pct" id="guides-progress-pct">0 %</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="guides-progress-fill"></div>
+            </div>
+          </div>
+          <div class="status-filter" id="guides-status-filter" role="group" aria-label="Statusfilter">
+            <button class="filter-btn active" data-filter="all" type="button">Alle</button>
+            <button class="filter-btn" data-filter="open" type="button">Offen</button>
+            <button class="filter-btn" data-filter="done" type="button">Erledigt</button>
+          </div>
+        </div>
 
         <div class="guides-toolbar">
           <input type="search" id="guides-search" class="search-input" placeholder="Guides durchsuchen (Titel, Kategorie oder Text) …">

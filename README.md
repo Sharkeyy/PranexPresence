@@ -102,14 +102,16 @@ In der vierten Zeile ist der Gegner bereits bekannt.
 [4] Central Sector — Central Park | Kampf gegen Tapirmon | Team (letzter Stand): Veemon Lv. 3, Guilmon Lv. 2, Agumon Lv. 2
 ```
 
-## Guides & eigene Markdown-Dateien
+## Guides & Fortschritt
 
-Die eingebauten Starter-Guides liegen im Ordner [`guides/`](guides/). Im
-laufenden Betrieb lädt PranexPresence zusätzlich alle `.md`-Dateien aus dem
-Ordner `guides/` direkt neben der EXE (oder im Arbeitsverzeichnis). Neue
-Dateien erscheinen nach einem Klick auf **Neu laden** sofort in der App;
-Dateien mit identischem Dateinamen überschreiben den jeweiligen eingebauten
-Guide.
+Die eingebauten deutschen Guides zu allen 13 Digimon (inkl. Übersicht und
+DRI-Tipps) liegen im Ordner [`guides/`](guides/). Jeder Digimon-Guide lässt
+sich direkt in der App als **erledigt abhaken** – der Fortschritt wird portabel
+in `guides-progress.json` neben der EXE gespeichert. Zusätzlich lädt
+PranexPresence alle `.md`-Dateien aus einem `guides/`-Ordner direkt neben der
+EXE; neue Dateien erscheinen nach einem Klick auf **Neu laden** sofort in der
+App, und Dateien mit identischem Dateinamen überschreiben den jeweiligen
+eingebauten Guide.
 
 ## Was die Anzeige bedeutet
 

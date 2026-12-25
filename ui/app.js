@@ -11,6 +11,7 @@ const state = {
   guides: [],
   selectedGuideId: null,
   guideCategory: "Alle",
+  guideStatusFilter: "all",
   guideQuery: "",
   toastTimer: null,
   resetArmed: false,
@@ -286,6 +287,12 @@ function filteredGuides() {
     if (state.guideCategory !== "Alle" && g.category !== state.guideCategory) {
       return false;
     }
+    if (state.guideStatusFilter === "open" && (!g.checkable || g.completed)) {
+      return false;
+    }
+    if (state.guideStatusFilter === "done" && (!g.checkable || !g.completed)) {
+      return false;
+    }
     if (!q) return true;
     return (
       g.title.toLowerCase().includes(q) ||
@@ -296,13 +303,47 @@ function filteredGuides() {
   });
 }
 
-function renderGuides() {
-  $("guides-count").textContent = String(state.guides.length);
+async function toggleGuideCompleted(guide) {
+  if (!guide || !guide.checkable) return;
+  try {
+    const nextDone = !guide.completed;
+    state.guides = await invoke("set_guide_completed", {
+      id: guide.id,
+      completed: nextDone,
+    });
+    renderGuides(true);
+    showToast(nextDone ? `„${guide.title}“ als erledigt markiert.` : `„${guide.title}“ wieder offen.`);
+  } catch (err) {
+    showToast(String(err), true);
+  }
+}
+
+function renderGuides(preserveScroll = false) {
+  const checkableAll = state.guides.filter((g) => g.checkable);
+  const completedAll = checkableAll.filter((g) => g.completed).length;
+  $("guides-count").textContent = `${completedAll}/${checkableAll.length}`;
 
   const cats = ["Alle", ...new Set(state.guides.map((g) => g.category))];
   if (!cats.includes(state.guideCategory)) {
     state.guideCategory = "Alle";
   }
+
+  const scope =
+    state.guideCategory === "Alle"
+      ? checkableAll
+      : checkableAll.filter((g) => g.category === state.guideCategory);
+  const scopeTotal = scope.length;
+  const scopeDone = scope.filter((g) => g.completed).length;
+  const pct = scopeTotal > 0 ? Math.round((scopeDone / scopeTotal) * 100) : 0;
+  const labelPrefix = state.guideCategory === "Alle" ? "Fortschritt" : state.guideCategory;
+  $("guides-progress-text").textContent =
+    scopeTotal > 0 ? `${labelPrefix}: ${scopeDone} / ${scopeTotal} erledigt` : `${labelPrefix}: Infobereich`;
+  $("guides-progress-pct").textContent = scopeTotal > 0 ? `${pct} %` : "";
+  $("guides-progress-fill").style.width = `${pct}%`;
+
+  document.querySelectorAll("#guides-status-filter .filter-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.filter === state.guideStatusFilter);
+  });
 
   const catEl = $("guides-categories");
   catEl.innerHTML = "";
@@ -328,18 +369,27 @@ function renderGuides() {
   if (!visible.length) {
     const empty = document.createElement("div");
     empty.className = "guide-empty";
-    empty.textContent = "Keine passenden Guides gefunden.";
+    empty.textContent =
+      state.guideStatusFilter === "done"
+        ? "Noch keine Guides als erledigt markiert."
+        : state.guideStatusFilter === "open"
+          ? "Alle Guides in dieser Ansicht sind erledigt!"
+          : "Keine passenden Guides gefunden.";
     listEl.appendChild(empty);
     $("guide-reader").innerHTML = `<div class="guide-empty">Kein Guide ausgewählt.</div>`;
     return;
   }
 
   visible.forEach((g) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = `guide-item ${g.id === state.selectedGuideId ? "active" : ""}`;
+    const item = document.createElement("div");
+    item.className = `guide-item ${g.id === state.selectedGuideId ? "active" : ""} ${g.completed ? "completed" : ""}`;
+    item.setAttribute("role", "button");
+    item.tabIndex = 0;
+
     const extBadge = g.source === "external" ? `<span class="guide-ext">Eigen</span>` : "";
-    item.innerHTML = `
+    const content = document.createElement("div");
+    content.className = "guide-item-content";
+    content.innerHTML = `
       <div class="guide-item-meta">
         <span class="guide-cat"></span>
         ${extBadge}
@@ -347,20 +397,73 @@ function renderGuides() {
       <div class="guide-item-title"></div>
       <div class="guide-item-summary"></div>
     `;
-    item.querySelector(".guide-cat").textContent = g.category;
-    item.querySelector(".guide-item-title").textContent = g.title;
-    item.querySelector(".guide-item-summary").textContent = g.summary || "";
-    item.addEventListener("click", () => {
+    content.querySelector(".guide-cat").textContent = g.category;
+    content.querySelector(".guide-item-title").textContent = g.title;
+    content.querySelector(".guide-item-summary").textContent = g.summary || "";
+    item.appendChild(content);
+
+    if (g.checkable) {
+      const checkBtn = document.createElement("button");
+      checkBtn.type = "button";
+      checkBtn.className = `guide-check-btn ${g.completed ? "checked" : ""}`;
+      checkBtn.textContent = "✓";
+      checkBtn.title = g.completed ? "Als offen markieren" : "Als erledigt markieren";
+      checkBtn.setAttribute("aria-pressed", String(g.completed));
+      checkBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleGuideCompleted(g);
+      });
+      item.appendChild(checkBtn);
+    }
+
+    const openGuide = () => {
       state.selectedGuideId = g.id;
       renderGuides();
+    };
+    item.addEventListener("click", openGuide);
+    item.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openGuide();
+      }
     });
     listEl.appendChild(item);
   });
 
   const current = visible.find((g) => g.id === state.selectedGuideId) || visible[0];
   const reader = $("guide-reader");
-  reader.innerHTML = renderMarkdown(current.body);
-  reader.scrollTop = 0;
+  const prevScroll = preserveScroll ? reader.scrollTop : 0;
+  reader.innerHTML = "";
+
+  if (current.checkable) {
+    const bar = document.createElement("div");
+    bar.className = "guide-reader-bar";
+    const meta = document.createElement("div");
+    meta.className = "guide-reader-meta";
+    const catTag = document.createElement("span");
+    catTag.className = "guide-cat";
+    catTag.textContent = current.category;
+    meta.appendChild(catTag);
+    if (current.completed) {
+      const donePill = document.createElement("span");
+      donePill.className = "pill ok";
+      donePill.textContent = "Erledigt";
+      meta.appendChild(donePill);
+    }
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = `btn btn-sm ${current.completed ? "btn-done" : "btn-secondary"}`;
+    toggleBtn.textContent = current.completed ? "✓ Erledigt (zurücksetzen)" : "○ Als erledigt markieren";
+    toggleBtn.addEventListener("click", () => toggleGuideCompleted(current));
+    bar.appendChild(meta);
+    bar.appendChild(toggleBtn);
+    reader.appendChild(bar);
+  }
+
+  const bodyWrap = document.createElement("div");
+  bodyWrap.innerHTML = renderMarkdown(current.body);
+  reader.appendChild(bodyWrap);
+  reader.scrollTop = prevScroll;
 }
 
 async function loadGuides(showNotice = false) {
@@ -482,6 +585,13 @@ function wireEvents() {
   $("guides-search").addEventListener("input", (e) => {
     state.guideQuery = e.target.value;
     renderGuides();
+  });
+
+  document.querySelectorAll("#guides-status-filter .filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.guideStatusFilter = btn.dataset.filter;
+      renderGuides();
+    });
   });
 
   $("btn-open-guides-dir").addEventListener("click", () => {

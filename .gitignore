@@ -8,6 +8,7 @@
 .env.*
 !.env.example
 /config.toml
+/guides-progress.json
 
 # Local game logs
 *.log

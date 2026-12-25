@@ -1,10 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const MAX_GUIDE_BYTES: u64 = 512 * 1024;
+const PROGRESS_FILE: &str = "guides-progress.json";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,14 +22,37 @@ pub struct Guide {
     pub category: String,
     pub summary: String,
     pub order: u32,
+    pub checkable: bool,
+    pub completed: bool,
     pub source: GuideSource,
     pub body: String,
 }
 
-const BUILTIN_GUIDES: &[(&str, &str)] = &[(
-    "01-all-13-digimon",
-    include_str!("../guides/01-all-13-digimon.md"),
-)];
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+struct Progress {
+    #[serde(default)]
+    completed: BTreeSet<String>,
+}
+
+const BUILTIN_GUIDES: &[(&str, &str)] = &[
+    (
+        "00-dri-overview",
+        include_str!("../guides/00-dri-overview.md"),
+    ),
+    ("01-agumon", include_str!("../guides/01-agumon.md")),
+    ("02-guilmon", include_str!("../guides/02-guilmon.md")),
+    ("03-renamon", include_str!("../guides/03-renamon.md")),
+    ("04-patamon", include_str!("../guides/04-patamon.md")),
+    ("05-monmon", include_str!("../guides/05-monmon.md")),
+    ("06-kotemon", include_str!("../guides/06-kotemon.md")),
+    ("07-kumamon", include_str!("../guides/07-kumamon.md")),
+    ("08-veemon", include_str!("../guides/08-veemon.md")),
+    ("09-gabumon", include_str!("../guides/09-gabumon.md")),
+    ("10-terriermon", include_str!("../guides/10-terriermon.md")),
+    ("11-betamon", include_str!("../guides/11-betamon.md")),
+    ("12-biyomon", include_str!("../guides/12-biyomon.md")),
+    ("13-elecmon", include_str!("../guides/13-elecmon.md")),
+];
 
 pub fn external_dir(config_path: &Path) -> PathBuf {
     config_path
@@ -36,7 +61,58 @@ pub fn external_dir(config_path: &Path) -> PathBuf {
         .map_or_else(|| PathBuf::from("guides"), |parent| parent.join("guides"))
 }
 
-pub fn load_all(external: &Path) -> Vec<Guide> {
+pub fn progress_path(config_path: &Path) -> PathBuf {
+    config_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map_or_else(
+            || PathBuf::from(PROGRESS_FILE),
+            |parent| parent.join(PROGRESS_FILE),
+        )
+}
+
+pub fn load_progress(path: &Path) -> BTreeSet<String> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Progress>(&text).ok())
+        .map(|progress| progress.completed)
+        .unwrap_or_default()
+}
+
+pub fn set_completed(path: &Path, id: &str, completed: bool) -> io::Result<BTreeSet<String>> {
+    let trimmed = id.trim();
+    if trimmed.is_empty() || trimmed.len() > 128 || trimmed.chars().any(char::is_control) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Ungültige Guide-ID.",
+        ));
+    }
+
+    let mut set = load_progress(path);
+    if completed {
+        set.insert(trimmed.to_owned());
+    } else {
+        set.remove(trimmed);
+    }
+
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let payload = serde_json::to_string_pretty(&Progress {
+        completed: set.clone(),
+    })
+    .map_err(io::Error::other)?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, format!("{payload}\n"))?;
+    if let Err(error) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    Ok(set)
+}
+
+pub fn load_all(external: &Path, progress_file: &Path) -> Vec<Guide> {
+    let completed = load_progress(progress_file);
     let mut by_id: BTreeMap<String, Guide> = BUILTIN_GUIDES
         .iter()
         .map(|(id, raw)| {
@@ -81,7 +157,13 @@ pub fn load_all(external: &Path) -> Vec<Guide> {
         }
     }
 
-    let mut guides: Vec<Guide> = by_id.into_values().collect();
+    let mut guides: Vec<Guide> = by_id
+        .into_values()
+        .map(|mut guide| {
+            guide.completed = guide.checkable && completed.contains(&guide.id);
+            guide
+        })
+        .collect();
     guides.sort_by(|a, b| {
         a.order
             .cmp(&b.order)
@@ -98,6 +180,7 @@ pub fn parse_markdown(id: &str, raw: &str, source: GuideSource) -> Guide {
     let mut category = None;
     let mut summary = None;
     let mut order = 100u32;
+    let mut checkable = true;
 
     if let Some(header) = meta {
         for line in header.lines() {
@@ -115,6 +198,11 @@ pub fn parse_markdown(id: &str, raw: &str, source: GuideSource) -> Guide {
                 "order" => {
                     if let Ok(parsed) = value.parse::<u32>() {
                         order = parsed;
+                    }
+                }
+                "checkable" => {
+                    if let Ok(parsed) = value.parse::<bool>() {
+                        checkable = parsed;
                     }
                 }
                 _ => {}
@@ -135,6 +223,8 @@ pub fn parse_markdown(id: &str, raw: &str, source: GuideSource) -> Guide {
         category,
         summary,
         order,
+        checkable,
+        completed: false,
         source,
         body,
     }
@@ -188,16 +278,17 @@ mod tests {
     #[test]
     fn parses_frontmatter_and_fallbacks() {
         let guide = parse_markdown(
-            "05-bosses",
-            "---\ntitle: Boss-Guide\ncategory: Kämpfe\nsummary: Tipps für starke Gegner.\norder: 15\n---\n\n# Boss-Guide\n\nHallo Welt.",
+            "00-overview",
+            "---\ntitle: Übersicht\ncategory: Übersicht\nsummary: Kurze Info.\norder: 0\ncheckable: false\n---\n\n# Übersicht\n\nHallo Welt.",
             GuideSource::External,
         );
-        assert_eq!(guide.title, "Boss-Guide");
-        assert_eq!(guide.category, "Kämpfe");
-        assert_eq!(guide.summary, "Tipps für starke Gegner.");
-        assert_eq!(guide.order, 15);
+        assert_eq!(guide.title, "Übersicht");
+        assert_eq!(guide.category, "Übersicht");
+        assert_eq!(guide.summary, "Kurze Info.");
+        assert_eq!(guide.order, 0);
+        assert!(!guide.checkable);
+        assert!(!guide.completed);
         assert_eq!(guide.source, GuideSource::External);
-        assert!(guide.body.starts_with("# Boss-Guide"));
 
         let plain = parse_markdown(
             "99-my_custom_note",
@@ -208,28 +299,58 @@ mod tests {
         assert_eq!(plain.category, "Allgemein");
         assert_eq!(plain.summary, "Erster Absatz als Kurztext.");
         assert_eq!(plain.order, 100);
+        assert!(plain.checkable);
     }
 
     #[test]
-    fn external_guides_extend_and_override_builtins() -> std::io::Result<()> {
+    fn external_guides_extend_override_and_persist_completion() -> io::Result<()> {
         let dir = tempfile::tempdir()?;
+        let guides_dir = dir.path().join("guides");
+        let progress_file = dir.path().join(PROGRESS_FILE);
+        fs::create_dir_all(&guides_dir)?;
         fs::write(
-            dir.path().join("01-all-13-digimon.md"),
-            "---\ntitle: Eigener Digimon-Guide\ncategory: Custom\norder: 1\n---\n\nÜberschrieben.",
+            guides_dir.join("01-agumon.md"),
+            "---\ntitle: Eigener Agumon-Guide\ncategory: Digimon\norder: 1\n---\n\nÜberschrieben.",
         )?;
         fs::write(
-            dir.path().join("50-raids.md"),
+            guides_dir.join("50-raids.md"),
             "---\ntitle: Raid-Notizen\ncategory: Multiplayer\norder: 50\n---\n\nRaid-Tipps.",
         )?;
-        fs::write(dir.path().join("ignore.txt"), "not markdown")?;
+        fs::write(guides_dir.join("ignore.txt"), "not markdown")?;
 
-        let guides = load_all(dir.path());
+        set_completed(&progress_file, "01-agumon", true)?;
+        set_completed(&progress_file, "50-raids", true)?;
+        set_completed(&progress_file, "00-dri-overview", true)?;
+
+        let guides = load_all(&guides_dir, &progress_file);
         assert!(guides.len() > BUILTIN_GUIDES.len());
-        assert_eq!(guides[0].id, "01-all-13-digimon");
-        assert_eq!(guides[0].title, "Eigener Digimon-Guide");
-        assert_eq!(guides[0].source, GuideSource::External);
-        assert!(guides.iter().any(|g| g.id == "50-raids"));
+        let overview = guides.iter().find(|g| g.id == "00-dri-overview").unwrap();
+        assert!(!overview.checkable);
+        assert!(!overview.completed);
+        let agumon = guides.iter().find(|g| g.id == "01-agumon").unwrap();
+        assert_eq!(agumon.title, "Eigener Agumon-Guide");
+        assert_eq!(agumon.source, GuideSource::External);
+        assert!(agumon.completed);
+        let raids = guides.iter().find(|g| g.id == "50-raids").unwrap();
+        assert!(raids.completed);
         assert!(!guides.iter().any(|g| g.id == "ignore"));
+
+        set_completed(&progress_file, "01-agumon", false)?;
+        let reloaded = load_all(&guides_dir, &progress_file);
+        assert!(
+            !reloaded
+                .iter()
+                .find(|g| g.id == "01-agumon")
+                .unwrap()
+                .completed
+        );
+        assert!(
+            reloaded
+                .iter()
+                .find(|g| g.id == "50-raids")
+                .unwrap()
+                .completed
+        );
         Ok(())
     }
 }
