@@ -24,15 +24,17 @@ target\release\pranex-presence.exe
 
 1. **Dashboard:** Zeigt eine **Live-Discord-Vorschau**, den aktuellen Spiel- und
    Verbindungsstatus sowie Schnellschalter für alle Anzeigeoptionen. Aktiviere
-   dort oben rechts **Discord Rich Presence** – die Einstellung wird sofort in
-   `config.toml` neben der EXE gespeichert.
+   dort oben rechts **Discord Rich Presence** – die Einstellung wird automatisch
+   unter `%APPDATA%\PranexPresence\config.toml` gespeichert, sodass neben der
+   EXE keine Dateien entstehen.
 2. **Einstellungen:** Alle Optionen (Standort, Kampf, Party & Co-op, Team,
    Spielzeit, Aktivitätstitel, Profil-Buttons, eigene Application ID,
    Asset-Schlüssel und eigener `Player.log`-Pfad) lassen sich bequem per UI
    konfigurieren und direkt gegen Discord testen.
-3. **Guides:** Durchsuchbare Markdown-Guides mit Kategorie-Filtern, Tabellen und
-   Hinweisboxen. Eigene `.md`-Dateien können einfach im Ordner `guides/` neben
-   der EXE abgelegt und per **Neu laden** sofort angezeigt werden.
+3. **Guides:** Durchsuchbare Markdown-Guides mit Kategorie-Filtern, Abhak-Fortschritt,
+   Tabellen und Hinweisboxen. Eigene `.md`-Dateien können einfach im Ordner
+   `%APPDATA%\PranexPresence\guides\` abgelegt (per **Guides-Ordner öffnen**)
+   und über **Neu laden** sofort angezeigt werden.
 4. **Sparsamer System-Tray:** Beim Schließen des Fensters (`X`) wird die
    WebView2-Oberfläche vollständig freigegeben und PranexPresence läuft
    ressourcenschonend im Windows-Infobereich (System-Tray) weiter. Ein
@@ -106,12 +108,11 @@ In der vierten Zeile ist der Gegner bereits bekannt.
 
 Die eingebauten deutschen Guides zu allen 13 Digimon (inkl. Übersicht und
 DRI-Tipps) liegen im Ordner [`guides/`](guides/). Jeder Digimon-Guide lässt
-sich direkt in der App als **erledigt abhaken** – der Fortschritt wird portabel
-in `guides-progress.json` neben der EXE gespeichert. Zusätzlich lädt
-PranexPresence alle `.md`-Dateien aus einem `guides/`-Ordner direkt neben der
-EXE; neue Dateien erscheinen nach einem Klick auf **Neu laden** sofort in der
-App, und Dateien mit identischem Dateinamen überschreiben den jeweiligen
-eingebauten Guide.
+sich direkt in der App als **erledigt abhaken** – der Fortschritt wird automatisch
+unter `%APPDATA%\PranexPresence\guides-progress.json` gespeichert. Zusätzlich lädt
+PranexPresence alle `.md`-Dateien aus `%APPDATA%\PranexPresence\guides\`; neue
+Dateien erscheinen nach einem Klick auf **Neu laden** sofort in der App, und
+Dateien mit identischem Dateinamen überschreiben den jeweiligen eingebauten Guide.
 
 ## Was die Anzeige bedeutet
 
@@ -131,10 +132,13 @@ Kampfformen als dauerhaftes Team.
 
 ## Lokale Einstellungen
 
-Für den portablen Betrieb liegt die optionale Datei `config.toml` direkt
-**neben `pranex-presence.exe`** (alternativ im Arbeitsverzeichnis, falls dort
-bereits eine `config.toml` vorhanden ist). Änderungen in der Oberfläche werden
-automatisch gespeichert. Eine kommentierte Vorlage findest du in
+Standardmäßig speichert PranexPresence alle Nutzerdaten sauber im Windows-Profil
+unter `%APPDATA%\PranexPresence\` (`config.toml`, `guides-progress.json` und
+optional `guides\`) – du brauchst also sichtbar **nur eine einzelne
+`pranex-presence.exe`**. Falls du bewusst einen portablen Ordner nutzen
+möchtest, lege einfach eine eigene `config.toml` direkt neben die EXE (dann
+werden alle Daten stattdessen dort abgelegt). Änderungen in der Oberfläche
+werden automatisch gespeichert. Eine kommentierte Vorlage findest du in
 [config.example.toml](config.example.toml).
 
 | Einstellung | Standard | Bedeutung |

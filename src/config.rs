@@ -8,6 +8,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 const CONFIG_FILE: &str = "config.toml";
+const APP_DATA_DIR: &str = "PranexPresence";
 pub const DEFAULT_APPLICATION_ID: &str = "1584139893821673604";
 pub const DEFAULT_ACTIVITY_NAME: &str = "PranexWorld DW3 Online";
 const DEFAULT_LARGE_IMAGE: &str = "presence_large";
@@ -151,7 +152,12 @@ impl Config {
         let exe_dir = env::current_exe()
             .ok()
             .and_then(|path| path.parent().map(Path::to_path_buf));
-        resolve_path_from(exe_dir.as_deref(), Path::new(CONFIG_FILE))
+        let app_data = default_data_dir();
+        resolve_path_from(
+            exe_dir.as_deref(),
+            Path::new(CONFIG_FILE),
+            app_data.as_deref(),
+        )
     }
 
     pub fn load() -> io::Result<Self> {
@@ -206,9 +212,7 @@ impl Config {
     }
 
     pub fn to_toml(&self) -> String {
-        let mut out = String::from(
-            "# PranexPresence configuration (portable, stored next to pranex-presence.exe).\n",
-        );
+        let mut out = String::from("# PranexPresence configuration.\n");
         let _ = writeln!(out, "debug = {}", self.debug);
         if let Some(path) = &self.log_path {
             let _ = writeln!(out, "log_path = {}", toml_path(&path.to_string_lossy()));
@@ -281,16 +285,39 @@ impl Config {
     }
 }
 
-fn resolve_path_from(exe_dir: Option<&Path>, cwd_file: &Path) -> PathBuf {
+fn default_data_dir() -> Option<PathBuf> {
+    if let Some(appdata) = env::var_os("APPDATA").filter(|p| !p.is_empty()) {
+        return Some(PathBuf::from(appdata).join(APP_DATA_DIR));
+    }
+    env::var_os("USERPROFILE")
+        .filter(|p| !p.is_empty())
+        .map(|profile| {
+            PathBuf::from(profile)
+                .join("AppData/Roaming")
+                .join(APP_DATA_DIR)
+        })
+}
+
+fn resolve_path_from(
+    exe_dir: Option<&Path>,
+    cwd_file: &Path,
+    app_data_dir: Option<&Path>,
+) -> PathBuf {
+    // Allow an explicit portable override if the user placed config.toml next to the EXE.
     if let Some(dir) = exe_dir {
         let beside_exe = dir.join(CONFIG_FILE);
         if beside_exe.is_file() {
             return beside_exe;
         }
-        if cwd_file.is_file() {
-            return cwd_file.to_path_buf();
-        }
-        return beside_exe;
+    }
+    if cwd_file.is_file() {
+        return cwd_file.to_path_buf();
+    }
+    if let Some(data_dir) = app_data_dir {
+        return data_dir.join(CONFIG_FILE);
+    }
+    if let Some(dir) = exe_dir {
+        return dir.join(CONFIG_FILE);
     }
     cwd_file.to_path_buf()
 }
@@ -462,20 +489,32 @@ mod tests {
     }
 
     #[test]
-    fn resolves_portable_config_next_to_exe_with_cwd_fallback() -> io::Result<()> {
+    fn resolves_appdata_by_default_with_portable_and_cwd_overrides() -> io::Result<()> {
         let temp = tempfile::tempdir()?;
         let exe_dir = temp.path().join("bin");
         let cwd_dir = temp.path().join("cwd");
+        let data_dir = temp.path().join("appdata").join(APP_DATA_DIR);
         fs::create_dir_all(&exe_dir)?;
         fs::create_dir_all(&cwd_dir)?;
         let exe_cfg = exe_dir.join(CONFIG_FILE);
         let cwd_cfg = cwd_dir.join(CONFIG_FILE);
+        let data_cfg = data_dir.join(CONFIG_FILE);
 
-        assert_eq!(resolve_path_from(Some(&exe_dir), &cwd_cfg), exe_cfg);
+        assert_eq!(
+            resolve_path_from(Some(&exe_dir), &cwd_cfg, Some(&data_dir)),
+            data_cfg
+        );
         fs::write(&cwd_cfg, "debug = false\n")?;
-        assert_eq!(resolve_path_from(Some(&exe_dir), &cwd_cfg), cwd_cfg);
+        assert_eq!(
+            resolve_path_from(Some(&exe_dir), &cwd_cfg, Some(&data_dir)),
+            cwd_cfg
+        );
         fs::write(&exe_cfg, "debug = true\n")?;
-        assert_eq!(resolve_path_from(Some(&exe_dir), &cwd_cfg), exe_cfg);
+        assert_eq!(
+            resolve_path_from(Some(&exe_dir), &cwd_cfg, Some(&data_dir)),
+            exe_cfg
+        );
+        assert_eq!(resolve_path_from(Some(&exe_dir), &cwd_cfg, None), exe_cfg);
         Ok(())
     }
 }

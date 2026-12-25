@@ -1,5 +1,5 @@
-# Optional. Copy this file to config.toml next to pranex-presence.exe
-# (or in the working directory when running via cargo).
+# Optional. Stored automatically under %APPDATA%\PranexPresence\config.toml
+# (or next to pranex-presence.exe if you explicitly place a config.toml there).
 # Show only recognized game state changes in the local console.
 debug = false
 
