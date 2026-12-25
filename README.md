@@ -170,3 +170,9 @@ cargo test
 
 All tests use synthetic fixtures, temporary files, and an in-memory mock Discord
 pipe — running `cargo test` never touches your real Discord status.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE). Copyright © 2026 Sharkey.

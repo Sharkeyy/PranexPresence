@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.88"
 authors = ["Sharkey"]
 description = "Unofficial Discord Rich Presence companion for PranexWorld DW3 Online by Sharkey"
+license = "MIT"
 publish = false
 
 [dependencies]
